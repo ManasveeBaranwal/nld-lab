@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url(../vendor/fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url(../vendor/fonts/inter-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url(../vendor/fonts/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; font-display: swap; src: url(../vendor/fonts/inter-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url(../vendor/fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url(../vendor/fonts/jetbrains-mono-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Material Symbols Outlined"; font-style: normal; font-weight: 100 700; font-display: block; src: url(../vendor/fonts/material-symbols-outlined.woff2) format("woff2"); }
+
+.material-symbols-outlined { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; font-size: 20px;
+  line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap;
+  direction: ltr; -webkit-font-smoothing: antialiased; font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20; }
+
+:root {
+  --c-surface: 246 244 239; --c-surface-dim: 219 218 213; --c-surface-container-lowest: 255 255 255;
+  --c-surface-container-low: 240 237 230; --c-surface-container: 236 233 226; --c-surface-container-high: 230 227 220;
+  --c-surface-container-highest: 224 221 214; --c-on-surface: 27 28 25; --c-on-surface-variant: 74 82 80;
+  --c-outline: 110 121 119; --c-outline-variant: 205 201 190; --c-primary: 15 118 110; --c-on-primary: 255 255 255;
+  --c-primary-container: 15 118 110; --c-on-primary-container: 236 255 252; --c-primary-fixed: 204 240 234; --c-inverse-surface: 48 49 46; --c-inverse-on-surface: 242 241 236; --c-primary-fixed-dim: 128 213 203;
+  --c-on-primary-fixed: 0 61 56; --c-secondary-container: 214 241 236; --c-on-secondary-container: 0 80 73;
+  --c-surface-card: 255 255 255; --c-border-subtle: 221 216 204; --c-status-sage: 77 124 91; --c-status-amber: 180 83 9;
+  --c-status-coral: 194 65 12; --c-source-blue: 37 99 235; --c-error: 186 26 26; --c-error-container: 255 218 214;
+  --c-on-error-container: 147 0 10; --c-warn-surface: 253 243 226; --c-plot: 255 255 255;
+}
+.dark {
+  --c-surface: 23 22 20; --c-surface-dim: 18 17 16; --c-surface-container-lowest: 15 14 13;
+  --c-surface-container-low: 29 28 25; --c-surface-container: 35 34 31; --c-surface-container-high: 43 41 38;
+  --c-surface-container-highest: 51 49 45; --c-on-surface: 236 231 221; --c-on-surface-variant: 183 177 166;
+  --c-outline: 139 133 123; --c-outline-variant: 74 70 63; --c-primary: 94 208 194; --c-on-primary: 0 32 29;
+  --c-primary-container: 14 133 121; --c-on-primary-container: 216 255 250; --c-primary-fixed: 18 64 59; --c-inverse-surface: 230 228 222; --c-inverse-on-surface: 27 28 25; --c-primary-fixed-dim: 0 106 99;
+  --c-on-primary-fixed: 163 250 239; --c-secondary-container: 20 60 55; --c-on-secondary-container: 163 250 239;
+  --c-surface-card: 33 31 27; --c-border-subtle: 58 55 49; --c-status-sage: 120 176 136; --c-status-amber: 209 138 38;
+  --c-status-coral: 240 120 80; --c-source-blue: 110 160 255; --c-error: 255 140 130; --c-error-container: 70 20 18;
+  --c-on-error-container: 255 210 205; --c-warn-surface: 52 40 22; --c-plot: 255 255 255;
+}
+
+html, body { margin: 0; padding: 0; }
+body { overscroll-behavior: none; }
+.scroll-quiet::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-quiet::-webkit-scrollbar-thumb { background: rgb(var(--c-outline-variant)); border-radius: 8px; }
+.scroll-quiet::-webkit-scrollbar-track { background: transparent; }
+
+/* Typeset mathematics */
+.katex { font-size: 1.06em; }
+.math-block .katex-display { margin: 0.25rem 0; text-align: left; }
+.math-block .katex-display > .katex { text-align: left; }
+.eq-list .katex { font-size: 1.12em; }
+.eq-list .katex-display { margin: 0.2rem 0; text-align: left; }
+.eq-list .katex-display > .katex { text-align: left; }
+
+/* Plot cards stay white in night mode, so figures can go into papers unchanged */
+.plot-card { background: #ffffff; color: #1b1c19; }
+.plot-card .plot-caption { color: #4a5250; }
+
+/* Small helpers */
+.chip { @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-low text-on-surface-variant text-label-sm; }
+.card { @apply bg-surface-card border border-border-subtle rounded-xl; }
+.btn { @apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-label-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+.btn-primary { @apply btn bg-primary text-on-primary hover:opacity-90; }
+.btn-secondary { @apply btn bg-surface-card border border-border-subtle text-on-surface hover:bg-surface-container-low; }
+.btn-ghost { @apply btn text-primary hover:bg-surface-container-low; }
+.btn-danger { @apply btn border border-status-coral/60 text-status-coral hover:bg-status-coral/10; }
+.field { @apply w-full px-3 py-2 rounded-lg bg-surface-container-low text-on-surface font-mono text-mono-data border border-transparent focus:outline-none focus:border-primary/50 focus:bg-surface-card transition-colors; }
+.label { @apply text-label-md text-on-surface; }
+.hint { @apply text-label-sm text-on-surface-variant; }
+.section-num { @apply font-mono text-mono-data text-primary bg-primary-fixed/70 px-2 py-0.5 rounded; }
+.badge { @apply inline-flex items-center px-1.5 py-0.5 rounded text-label-sm; }
+.badge-exact { @apply badge bg-status-sage/15 text-status-sage; }
+.badge-normal { @apply badge bg-source-blue/15 text-source-blue; }
+.badge-numerical { @apply badge bg-status-amber/15 text-status-amber; }
+.badge-grey { @apply badge bg-surface-container-high text-on-surface-variant; }
+.dot { @apply inline-block w-2 h-2 rounded-full; }
+.tbl { @apply w-full text-body-sm; }
+.tbl th { @apply text-left text-label-sm text-on-surface-variant font-medium uppercase tracking-wide px-3 py-2 border-b border-border-subtle; }
+.tbl td { @apply px-3 py-2 border-b border-border-subtle/70 align-middle; }
+.tbl tr:last-child td { @apply border-b-0; }
+.prose-chat p { margin: 0.35rem 0; }
+.prose-chat ul { list-style: disc; padding-left: 1.2rem; margin: 0.35rem 0; }
+.prose-chat ol { list-style: decimal; padding-left: 1.2rem; margin: 0.35rem 0; }
+.prose-chat code { @apply font-mono text-mono-data bg-surface-container-high px-1 rounded; }
+.prose-chat pre { @apply font-mono text-mono-data bg-surface-container-high p-2 rounded-lg overflow-x-auto; }
+.prose-chat h1, .prose-chat h2, .prose-chat h3 { @apply text-title-md mt-2; }
+.fade-in { animation: fadein .18s ease-out; }
+@keyframes fadein { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.tbl th .katex { text-transform: none; }

@@ -1,0 +1,45 @@
+# NLD-Lab theme: "Lab notebook". Day and Night switch in the app menu (top right, Settings).
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+runOnSave = false
+maxUploadSize = 50
+
+[theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap, sans-serif"
+headingFont = "Source Serif 4:https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap, serif"
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap, monospace"
+baseRadius = "10px"
+showWidgetBorder = true
+showSidebarBorder = true
+chartCategoricalColors = ["#0D9488", "#B45309", "#4B5FA8", "#8F4A86"]
+
+[theme.light]
+primaryColor = "#0F766E"
+backgroundColor = "#F6F4EF"
+secondaryBackgroundColor = "#EFECE4"
+textColor = "#1F2328"
+linkColor = "#0F766E"
+borderColor = "#DDD8CC"
+
+[theme.light.sidebar]
+backgroundColor = "#EFECE4"
+secondaryBackgroundColor = "#F6F4EF"
+borderColor = "#DDD8CC"
+
+[theme.dark]
+primaryColor = "#0E8579"
+backgroundColor = "#171614"
+secondaryBackgroundColor = "#211F1B"
+textColor = "#ECE7DD"
+linkColor = "#5ED0C2"
+borderColor = "#34302A"
+
+[theme.dark.sidebar]
+backgroundColor = "#1B1A17"
+secondaryBackgroundColor = "#211F1B"
+borderColor = "#2C2925"

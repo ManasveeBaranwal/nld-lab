@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NLD-Lab</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230F766E'/%3E%3Cpath d='M6 22c4-12 8-12 10-6s6 6 10-6' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="/static/css/app.css" />
+  <script>
+    try { if (localStorage.getItem("nldlab-theme") === "dark") document.documentElement.classList.add("dark"); } catch (e) {}
+  </script>
+  <script src="/static/vendor/katex/katex.min.js"></script>
+  <script src="/static/vendor/plotly.min.js"></script>
+</head>
+<body class="bg-surface text-on-surface font-sans text-body-md antialiased">
+  <!-- Top bar: product, project switcher, page tabs, status -->
+  <header class="fixed top-0 left-0 right-0 h-14 bg-surface/90 backdrop-blur-xl border-b border-border-subtle z-50 px-4 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="#/system" class="text-title-md text-primary tracking-tight whitespace-nowrap">NLD-Lab</a>
+      <div class="relative" id="project-switch">
+        <button id="project-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-low hover:bg-surface-container-high text-label-md max-w-[220px]" type="button">
+          <span id="project-name" class="truncate">…</span><span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span>
+        </button>
+        <div id="project-list" class="hidden absolute left-0 mt-1 card shadow-lg py-1 w-72 max-h-[60vh] overflow-y-auto scroll-quiet z-50"></div>
+      </div>
+      <a href="#/system?new=1" id="new-system" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-on-primary text-label-md hover:opacity-90 whitespace-nowrap">
+        <span class="material-symbols-outlined text-[15px]">add</span><span>New system</span></a>
+    </div>
+    <nav id="tabs" class="flex items-center gap-1"></nav>
+    <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low font-mono text-mono-data text-on-surface-variant" title="Where training runs">
+        <span class="dot bg-status-sage" id="gpu-dot"></span><span id="gpu">…</span></div>
+      <button id="jobs-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low text-label-sm text-on-surface-variant hover:bg-surface-container-high" type="button">
+        <span class="dot bg-outline-variant" id="jobs-dot"></span><span id="jobs-count">no jobs</span></button>
+      <button id="theme-btn" aria-label="Day or night" class="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high" type="button">
+        <span class="material-symbols-outlined text-[18px]" id="theme-icon">dark_mode</span></button>
+    </div>
+  </header>
+
+  <!-- Left: the current system -->
+  <aside id="left" class="fixed left-0 top-14 bottom-0 w-[280px] bg-surface-container-low border-r border-border-subtle z-40 flex flex-col overflow-y-auto scroll-quiet transition-all"></aside>
+
+  <!-- Middle: the page -->
+  <div id="middle" class="pt-14 transition-all" style="padding-left:280px;padding-right:360px">
+    <main id="page" class="min-h-screen px-8 py-8 max-w-[1180px] mx-auto"></main>
+  </div>
+
+  <!-- Right: the assistant -->
+  <aside id="right" class="fixed right-0 top-14 bottom-0 w-[360px] bg-surface-container-low border-l border-border-subtle z-40 flex flex-col transition-all"></aside>
+
+  <!-- Jobs drawer -->
+  <div id="jobs-drawer" class="hidden fixed top-14 right-4 z-50 w-[420px] max-h-[70vh] overflow-y-auto scroll-quiet card shadow-xl p-3"></div>
+  <div id="toasts" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 items-center"></div>
+  <div id="modal" class="hidden fixed inset-0 z-[70] bg-black/30 flex items-center justify-center p-6"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

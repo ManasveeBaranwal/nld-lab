@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nldlab-test",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set NLDLAB_PORT=8611&& set NLDLAB_OPEN=0&& set PATH=%USERPROFILE%\\miniforge3\\envs\\nldlab\\Library\\mingw-w64\\bin;%USERPROFILE%\\miniforge3\\envs\\nldlab\\Library\\bin;%USERPROFILE%\\miniforge3\\envs\\nldlab;%PATH%&& %USERPROFILE%\\miniforge3\\envs\\nldlab\\python.exe -m web.server"],
+      "port": 8611
+    }
+  ]
+}

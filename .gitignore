@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+web/build/node_modules/
+dist/
+.pytest_cache/
+
+# Environments
+.venv/
+venv/
+env/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# NLD-Lab outputs: generated data, trained models and run results stay local
+runs/
+/data/
+/models/
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.zarr/
+*.sqlite
+*.db
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# data received from contributors: never commit it to the code repository
+contributions_inbox/
+contributions_db/
+
+# Outside tools built locally (not ours) and personal settings
+tools/auto-07p/
+.claude/settings.local.json

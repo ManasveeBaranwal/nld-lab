@@ -1,0 +1,61 @@
+"""Ground truth = AUTO-07p, checked against NLD-Lab's engine and BifurcationKit (no AUTO-07p needed here)."""
+import numpy as np
+
+from nldlab import truth as T
+from nldlab.compare.scorecard import Curves
+
+R = {"mu": [-0.27, 1.3], "nu": [0.16, 2.3]}
+
+
+def ours(hopf_mu=0.46557, with_nu=True):
+    one = {"mu": {"special": [{"kind": "H", "p": hopf_mu, "x": [0.68, 0.0], "type": "supercritical"}], "cycles": []}}
+    if with_nu:
+        one["nu"] = {"special": [{"kind": "H", "p": 2.0, "x": [1.0, 0.0], "type": "supercritical"}], "cycles": []}
+    return {"one_param": one, "two_param": {"p1": "mu", "p2": "nu", "codim2": [{"kind": "GH", "p1": 0.3333, "p2": 0.7698}],
+                                            "lpc": None, "curves": {}}}
+
+
+def tool(hopf_mu=0.46557, nu_hopf=True, gh=True):
+    one = {"mu": [{"kind": "hopf", "p": hopf_mu, "x": [0.68, 0.0], "type": "supercritical"}],
+           "nu": [{"kind": "hopf", "p": 2.0, "x": [1.0, 0.0], "type": "supercritical"}] if nu_hopf else []}
+    return {"one_param": one, "two_param": [{"kind": "gh", "p1": 0.3333, "p2": 0.7698}] if gh else [],
+            "cycles": {}, "curves": {}, "cycle_points": {}, "errors": []}
+
+
+def status(points, where, kind):
+    return [r["status"] for r in points if r["where"] == where and r["kind"] == kind]
+
+
+def test_all_agree():
+    pts = T.consensus(ours(), tool(), tool(), R)
+    assert {r["status"] for r in pts} == {"agree"} and len(pts) == 3
+
+
+def test_one_tool_differs_auto_stands():
+    pts = T.consensus(ours(hopf_mu=0.40), tool(), tool(), R)
+    assert status(pts, "mu", "Hopf") == ["auto"]
+    assert next(r for r in pts if r["where"] == "mu" and r["kind"] == "Hopf")["value"] == 0.46557
+
+
+def test_two_tools_differ_means_recheck():
+    pts = T.consensus(ours(), tool(hopf_mu=0.40), tool(), R)            # AUTO says 0.40, both others 0.46557
+    assert "recheck" in status(pts, "mu", "Hopf")
+    pts = T.consensus(ours(), tool(nu_hopf=False), tool(), R)           # AUTO misses a point both others find
+    miss = [r for r in pts if r.get("missing_in_auto")]
+    assert miss and miss[0]["status"] == "recheck" and miss[0]["where"] == "nu"
+
+
+def test_without_bifurcationkit_auto_stands_against_nldlab():
+    pts = T.consensus(ours(hopf_mu=0.40), tool(), None, R)
+    assert status(pts, "mu", "Hopf") == ["auto"]
+
+
+def test_scorecard_truth_moves_to_auto_values():
+    c = Curves("truth", "mu", "nu", hopf=[(1.0, 0.47, -0.05)], gh=[(0.3, 0.8)], lpc=[(1.0, 0.40)])
+    truth = {"points": [{"where": "mu, nu", "kind": "Bautin", "value": [0.3333, 0.7698], "status": "agree", "tools": {}}],
+             "curves": {"hopf": {"p1": [0.30, 0.46557, 0.60], "p2": [0.8, 1.0, 1.2]},
+                        "lpc": {"p1": [0.39, 0.4611, 0.55, 0.4611], "p2": [0.9, 1.0, 1.1, 1.0]}}}
+    T.apply_to_curves(c, truth, (-0.27, 1.3), lpc_p2_values=[1.0])
+    assert abs(c.hopf[0][1] - 0.46557) < 1e-9 and c.hopf[0][2] == -0.05
+    assert c.gh == [(0.3333, 0.7698)]
+    assert len(c.lpc) == 1 and abs(c.lpc[0][1] - 0.4611) < 1e-9

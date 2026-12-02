@@ -1,0 +1,19 @@
+# Conda environment for NLD-Lab.
+#   conda env create -f environment.yml
+#   conda activate nldlab
+#   pip install -e ".[dev]"
+# numpy and scipy come from PyPI on purpose: conda's Windows builds can use Intel MKL,
+# whose OpenMP runtime clashes with PyTorch's. PyTorch (needed from Phase 2) is
+# installed separately to get the CUDA build: see "Install PyTorch with CUDA" in README.md.
+name: nldlab
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - numpy
+      - scipy
+      - sympy
+      - matplotlib
+      - pytest
