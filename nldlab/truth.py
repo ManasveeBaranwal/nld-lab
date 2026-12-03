@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .crosscheck import KIND, _compare_lpc, compare
+from .crosscheck import KIND, _compare_lpc, clean_points, compare
 
 # NLD-Lab's names for AUTO's kinds (so AUTO's result can stand in the place of "ours" in ``compare``)
 _AS_OURS = {"fold": "LP", "hopf": "H", "bp": "BP", "bt": "BT", "gh": "GH", "cusp": "CP", "zh": "ZH"}
@@ -39,10 +39,13 @@ def auto_as_figdata(auto: dict, p1: str | None, p2: str | None) -> dict:
     return {"one_param": one, "two_param": two}
 
 
-def _points(auto: dict, p1, p2) -> list[dict]:
-    """AUTO-07p's points as rows {where, kind, ours, ours_type} (repeats from several start points merged)."""
+def _points(auto: dict, p1, p2, ranges: dict | None = None) -> list[dict]:
+    """AUTO-07p's points as rows {where, kind, ours, ours_type} (repeats from several start points merged;
+    with ``ranges``, range-end branch points and pitchforks also reported as folds left out)."""
     rows = []
     for p, pts in auto.get("one_param", {}).items():
+        if ranges and p in ranges:
+            pts = clean_points(pts, *ranges[p])
         for s in pts:
             kind = KIND.get(s["kind"], s["kind"])
             if any(r["where"] == p and r["kind"] == kind and abs(r["ours"] - s["p"]) <= 1e-6 * (1 + abs(s["p"])) for r in rows):
@@ -88,7 +91,7 @@ def consensus(ours: dict, auto: dict, bk: dict | None, ranges: dict) -> list[dic
         return None
 
     # every point AUTO-07p found
-    auto_rows = _points(auto, p1, p2)
+    auto_rows = _points(auto, p1, p2, ranges)
     for a in auto_rows:
         where, kind, v = a["where"], a["kind"], a["ours"]
         rn = nld_for(where, kind, v)

@@ -256,6 +256,25 @@ def _ours_kind(k: str) -> str:
     return OURS.get(k, k.lower())
 
 
+def clean_points(pts: list[dict], lo: float, hi: float) -> list[dict]:
+    """Remove two kinds of artefact from a tool's one-parameter points (kinds as in its own output, any case):
+    a branch point exactly at the end of the range (where the continuation starts or stops, not a bifurcation),
+    and a fold at the same place and state as a branch point (a pitchfork, seen from its side branch, where it is
+    a turning point in the parameter)."""
+    w = abs(hi - lo) or 1.0
+    bp = lambda s: str(s.get("kind", "")).lower() in ("bp", "branch point")  # noqa: E731
+    fold = lambda s: str(s.get("kind", "")).lower() in ("fold", "lp")  # noqa: E731
+    out = [s for s in pts if not (bp(s) and min(abs(s["p"] - lo), abs(s["p"] - hi)) < 1e-6 * w)]
+
+    def same(a, b):
+        if abs(a["p"] - b["p"]) / w >= 1e-3:
+            return False
+        if not a.get("x") or not b.get("x"):
+            return True
+        return float(np.max(np.abs(np.subtract(a["x"], b["x"])))) < 1e-2 * (1 + float(np.max(np.abs(a["x"]))))
+    return [s for s in out if not (fold(s) and any(bp(b) and same(s, b) for b in out))]
+
+
 def _compare_lpc(mine, theirs, p1, p2, ranges, tool, ends=None):
     """One row for the fold-of-cycles curve: each of NLD-Lab's points against the other tool's curve,
     read at the same value of the second parameter. The row shows the point with the largest gap.
@@ -315,7 +334,9 @@ def compare(ours: dict, bk: dict, ranges: dict, tool: str = "BifurcationKit") ->
     rows = []
     for p, theirs in bk["one_param"].items():
         w = abs(ranges[p][1] - ranges[p][0]) or 1.0
-        mine = [dict(s, kind=_ours_kind(s["kind"])) for s in (ours.get("one_param", {}).get(p, {}) or {}).get("special", [])]
+        theirs = clean_points(theirs, *ranges[p])
+        mine = [dict(s, kind=_ours_kind(s["kind"])) for s in
+                clean_points((ours.get("one_param", {}).get(p, {}) or {}).get("special", []), *ranges[p])]
         used = set()
         # the same point reached from several start points comes back several times, a little apart: keep one
         kept = []
@@ -374,8 +395,10 @@ def compare(ours: dict, bk: dict, ranges: dict, tool: str = "BifurcationKit") ->
             if k not in used:
                 rows.append({"where": f"{p1}, {p2}", "kind": KIND.get(m["kind"], m["kind"]), "ours": [m["p1"], m["p2"]],
                              "bk": None, "agree": False, "note": "only NLD-Lab found this"})
+    # our BifurcationKit script does not follow the fold-of-cycles curve, so it has no vote on it
+    lpc_tried = bk.get("lpc_computed", tool != "BifurcationKit")
     lpc_row = _compare_lpc(two.get("lpc"), (bk.get("curves") or {}).get("lpc"), two.get("p1"), two.get("p2"), ranges, tool,
-                           ends=two.get("cyc_end"))
+                           ends=two.get("cyc_end")) if lpc_tried else None
     if lpc_row:
         rows.append(lpc_row)
     cyc = []

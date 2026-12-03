@@ -25,7 +25,7 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
 - `nldlab/models/` — `sindy.py` (backend "auto"/"pysindy"/"nldlab"), `nets.py` (BifNet, BifNet plain, Euler map,
   MLP map, Neural ODE with torchdiffeq `solver`, ESN). `nldlab/training/` trainer + BifNet anchors.
 - `nldlab/compare/` — `scorecard.py` (metrics, THRESHOLDS, replicates verdict), learned-model analysis, plots.
-- `nldlab/jobs.py` — every long task is a subprocess job: `python -m nldlab.cli {train|analyse|system_analysis|firstlook|ai_look|crosscheck} --config ... --job-dir ...`;
+- `nldlab/jobs.py` — every long task is a subprocess job: `python -m nldlab.cli {train|analyse|system_analysis|firstlook|ai_look|crosscheck|autocheck|explore} config.json --job runs/jobs/<name>`;
   each job dir has config.json, status.json, log.txt, pid.txt. `runs/` holds projects, models, datasets, jobs, registry.sqlite.
 - `nldlab/ranges.py` — after an analysis, if >5% of a parameter range has no equilibrium (planar: no cycles either),
   `suggest()` cuts only the empty side, keeping every fold, Hopf point, cycle, codim-2 point, curve and truth point
@@ -122,7 +122,8 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
   cycle-window tolerance; experiments.py threshold sensitivity uses 25/50/100%.
 
 - Publishing checklist (user's list): (1) cross-check agrees with BifurcationKit on bt_test, Bautin, a 3D system —
-  not yet run; (2) ground truth exact on bt_test & Bautin — DONE; (3) threshold sensitivity — on the Td_1e scorecard
+  DONE 4 Dec (all three tools agree: BT 3/3 + 8/8 cycles, Td_1e 3/3 + 14/14 cycles, lorenz pitchfork rho=1 and
+  subcritical Hopf rho=24.7368 = exact 470/19, td_check_2 5/5); (2) ground truth exact on bt_test & Bautin — DONE; (3) threshold sensitivity — on the Td_1e scorecard
   SINDy, Neural ODE, both BifNet-no-knowledge pass at 3/5/10%; Euler map and BifNet fail at 3% only (GH error ~4%);
   (4) seeds, (5) BifNet vs control, (6) balanced vs uniform — scripted in experiments.py, tested at tiny scale
   (pipeline works), real runs pending on the user's GPU; (7) Kuptsov comparison — scripted in repro_kuptsov.py,
@@ -132,8 +133,11 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
 ## Open items
 0. Run `run_repro_kuptsov.bat quick` and `run_experiments.bat bt_test quick` (then Td_1e and a 3D system) on the GPU;
    read the report.md files with the user. Compare now runs models in parallel (see above).
-1. BifurcationKit 0.9.0 is installed and ran on `bogdanov_takens` (= bt_test) on 3 Dec: Hopf, fold, BT and 8/8 cycles agree
-   with the exact answers. Still to check: Bautin and a 3D system. FIXED (3 Dec): cycle ends (cycles.py `edge=True`: the stable
+1. BifurcationKit 0.9.0 verified (3-4 Dec) on bogdanov_takens, Td_1e (Bautin), lorenz (3D), td_check_2: every point agrees
+   with AUTO-07p and the exact answers. `crosscheck.clean_points` drops two tool artefacts before comparing: a branch
+   point exactly at a range end (continuation start) and a fold at the same place/state as a branch point (pitchfork seen
+   from its side branch; AUTO reports both). Our BifurcationKit script does not follow the fold-of-cycles curve, so BK
+   has no vote on it (`lpc_computed` defaults False for BK; possible later work). FIXED (3 Dec): cycle ends (cycles.py `edge=True`: the stable
    cycle vanishes with no partner, i.e. at a homoclinic loop) are no longer called "fold of cycles". `Curves.cyc_end`
    holds them; scored as `cyc_end_err_rel` / `cyc_end_found` (THRESHOLDS 0.05 / 0.9; a model's fold of cycles may
    match a true cycle end and vice versa); `apply_to_curves` drops cycle ends within 5% of AUTO's LPC curve;

@@ -114,3 +114,14 @@ def test_cycle_end_is_not_a_fold_of_cycles():
     m = compare_curves(truth, model, ranges["a"], ranges["b"])
     assert m["cyc_end_found"] == 1.0 and abs(m["cyc_end_err_rel"] - 0.005) < 1e-9
     assert "lpc_found" not in m                 # no true fold of cycles: nothing to score there
+
+
+def test_clean_points_drops_range_end_and_pitchfork_fold():
+    from nldlab.crosscheck import clean_points
+    pts = [{"kind": "bp", "p": 0.5, "x": [0, 0, 0]},             # start of the range: not a bifurcation
+           {"kind": "bp", "p": 1.0, "x": [0, 0, 0]},             # pitchfork
+           {"kind": "fold", "p": 1.0, "x": [1e-9, 1e-9, 0]},     # the same pitchfork seen from its side branch
+           {"kind": "fold", "p": 3.0, "x": [2, 0, 0]},           # a real fold elsewhere
+           {"kind": "hopf", "p": 24.74, "x": [7.9, 7.9, 23.7]}]
+    kept = clean_points(pts, 0.5, 30.0)
+    assert [(s["kind"], s["p"]) for s in kept] == [("bp", 1.0), ("fold", 3.0), ("hopf", 24.74)]
