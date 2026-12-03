@@ -9,7 +9,9 @@ results are compared number by number:
   type_agree        share of matched Hopf points with the right criticality (super/sub)
   gh_err            distance between Bautin points, in units of the parameter ranges
   lpc_err           mean |p1 error| of the fold-of-cycles curve, over p2 slices
-  lpc_found         share of true fold-of-cycles points reproduced
+  lpc_found         share of true fold-of-cycles points reproduced: cycle window (distance from the Hopf curve)
+                    on the right side and its width right within 50%
+  lpc_window_err    mean relative error of the cycle-window width
   stability_agree   share of a parameter grid where the equilibrium's stability matches
   extra_fixed       mean number of fixed points the model has beyond the true ones
                     (in a box 1.5 times the region; Kuptsov et al. found such points)
@@ -68,7 +70,12 @@ def _offset_grid(rng, n):
 def bifurcation_curves(system, p1, p2, p2_values, p1_range=None, lpc_p2_values=None, center=None,
                        params=None, name=None) -> Curves:
     """Hopf, fold and fold-of-cycles curves plus codimension-2 points of one system."""
-    r = two_parameter_scan(system, p1, p2, p1_range, p2_values, params=params)
+    scan = p2_values
+    if lpc_p2_values is not None:
+        # also scan the fold-of-cycles slices, so the cycle window (fold of cycles minus Hopf point) is measured on
+        # the same slice instead of interpolated: windows can be a few thousandths of the range wide
+        scan = np.array(sorted(set(map(float, p2_values)) | set(map(float, lpc_p2_values))))
+    r = two_parameter_scan(system, p1, p2, p1_range, scan, params=params)
     c = Curves(name or system.name, p1, p2)
     for v, pts in zip(r.p2_values, r.points):
         for s in pts:
@@ -107,6 +114,34 @@ def _match_by_slice(true_pts, learned_pts, tol):
     return pairs, len(true_pts), n_extra
 
 
+LPC_WINDOW_REL = 0.5      # a fold of cycles counts as found when its cycle window is right within 50%
+LPC_GAP_FLOOR = 0.002     # true windows thinner than 0.2% of the p1 range are not scored (birth at Bautin)
+
+
+def lpc_found_at(window_rel: list, tol: float = LPC_WINDOW_REL) -> float:
+    """Share of scored fold-of-cycles points whose cycle window is right within tol (None = not found)."""
+    if not window_rel:
+        return float("nan")
+    return sum(1 for r in window_rel if r is not None and r <= tol) / len(window_rel)
+
+
+def _hopf_at(hopf, v, near):
+    """p1 of the Hopf curve at slice p2 = v (the branch nearest p1 = near), interpolated between the scanned
+    slices; None outside them or when a slice has no Hopf point."""
+    by = {}
+    for h in hopf:
+        by.setdefault(float(h[0]), []).append(float(h[1]))
+    sl = sorted(by)
+    lo = [x for x in sl if x <= v + 1e-12]
+    hi = [x for x in sl if x >= v - 1e-12]
+    if not lo or not hi:
+        return None
+    a, b = lo[-1], hi[0]
+    ya = min(by[a], key=lambda y: abs(y - near))
+    yb = min(by[b], key=lambda y: abs(y - near))
+    return ya if b == a else ya + (yb - ya) * (v - a) / (b - a)
+
+
 def compare_curves(truth: Curves, learned: Curves, p1_range, p2_range) -> dict:
     w1 = float(p1_range[1] - p1_range[0])
     w2 = float(p2_range[1] - p2_range[0])
@@ -132,25 +167,35 @@ def compare_curves(truth: Curves, learned: Curves, p1_range, p2_range) -> dict:
         errs = [abs(a[1] - b[1]) for a, b in pairs]
         out["lpc_err"] = float(np.mean(errs)) if errs else float("nan")
         out["lpc_err_rel"] = out["lpc_err"] / w1 if errs else float("nan")
-        out["lpc_found"] = len(pairs) / n_true if n_true else float("nan")
-        # A fold of cycles that lies closer to the Hopf curve than the tolerance on its position
-        # (lpc_err_rel) cannot be told apart from the Hopf point itself. Missing such a point
-        # (it happens next to a Bautin point, where the fold of cycles is born) is not counted
-        # against a model; the raw share is kept as lpc_found_all.
-        tol = THRESHOLDS["lpc_err_rel"] * w1
-        hs = sorted((h[0], h[1]) for h in truth.hopf)
-
-        def near_hopf(t):
-            if len(hs) < 2 or not (hs[0][0] <= t[0] <= hs[-1][0]):
-                return False
-            return abs(t[1] - float(np.interp(t[0], [h[0] for h in hs], [h[1] for h in hs]))) <= tol
-        resolvable = [t for t in truth.lpc if not near_hopf(t)]
-        if len(resolvable) < len(truth.lpc):
-            found = {(round(a[0], 10), round(a[1], 10)) for a, _ in pairs}
-            hit = sum((round(t[0], 10), round(t[1], 10)) in found for t in resolvable)
-            out["lpc_found_all"] = out["lpc_found"]
-            out["lpc_found"] = hit / len(resolvable) if resolvable else float("nan")
-            out["lpc_near_hopf"] = len(truth.lpc) - len(resolvable)
+        out["lpc_found_all"] = len(pairs) / n_true if n_true else float("nan")
+        # The cycle window: how far the fold of cycles lies from the Hopf curve on the same slice. Comparing the
+        # model's window (its fold of cycles minus its own Hopf point) with the true one works for narrow windows,
+        # where the window can be far thinner than any fixed tolerance on the position (td_check_2: 0.005 wide in
+        # a range of 1.6), as well as for wide ones. A point counts as found when the model's window lies on the
+        # same side of the Hopf curve and its width is right within LPC_WINDOW_REL. Points whose true window is
+        # thinner than LPC_GAP_FLOOR of the range (next to a Bautin point, where the fold of cycles is born) are
+        # left out (lpc_near_hopf).
+        matched = {(round(t[0], 10), round(t[1], 10)): lp for t, lp in pairs}
+        rel, per_point, near = [], [], 0
+        for t in truth.lpc:
+            ht = _hopf_at(truth.hopf, t[0], t[1])
+            gt = t[1] - ht if ht is not None else None
+            if gt is None or abs(gt) < LPC_GAP_FLOOR * w1:
+                near += 1
+                continue
+            lp = matched.get((round(t[0], 10), round(t[1], 10)))
+            hm = _hopf_at(learned.hopf, t[0], lp[1]) if lp is not None else None
+            if hm is None:
+                per_point.append(None)                 # the model has no fold of cycles (or Hopf point) here
+                continue
+            gm = lp[1] - hm
+            r = abs(gm - gt) / abs(gt)
+            rel.append(r)
+            per_point.append(float(r) if gm * gt > 0 else None)   # wrong side of the Hopf curve: not found
+        out["lpc_window_err"] = float(np.mean(rel)) if rel else float("nan")
+        out["lpc_window_rel"] = per_point   # per scored point, so the tolerance can be varied afterwards
+        out["lpc_found"] = lpc_found_at(per_point)
+        out["lpc_near_hopf"] = near
     return out
 
 
@@ -253,8 +298,14 @@ def scorecard(
     params=None,
     verbose: bool = True,
     truth_override: dict | None = None,
+    workers: int = 1,
+    on_done=None,
 ) -> dict:
-    """Run every comparison for each learned system. ``learned`` maps names to systems.
+    """Run every comparison for each learned system. ``learned`` maps names to systems, or to
+    ``nldlab.compare.learned.RunRef`` pointers (loaded when needed; required for ``workers`` > 1).
+
+    ``workers``: score this many models at the same time, each in its own process (models are independent).
+    ``on_done(name, done, total)`` is called after each model.
 
     ``truth_override``: the system's ground truth from AUTO-07p (``nldlab.truth``); it replaces the computed
     true Hopf positions, fold-of-cycles curve and codimension-2 points.
@@ -284,27 +335,109 @@ def scorecard(
                                                    params=params, n_samples=probability.get("n_samples", 200),
                                                    t_end=probability.get("t_end", 30.0))
     results = {"truth": truth.to_dict(), "models": {}, "thresholds": THRESHOLDS, "truth_source": truth_source}
-    for name, ls in learned.items():
-        log(f"Model: {name}")
-        cur = bifurcation_curves(ls, p1, p2, p2_values, p1_range, lpc_p2_values, center, None, name)
-        m = compare_curves(truth, cur, p1_range, p2_range)
-        m.update(stability_agreement(true_sys, ls, p1, grid1, p2, grid2, params))
-        m["extra_fixed"] = extra_fixed_points(true_sys, ls, p1, p2, samples, params)
-        if probability and hasattr(ls, "model"):
-            pl = learned_probability_chart(ls, p1, probability["p1_values"], p2, probability["p2_values"],
-                                           n_samples=probability.get("n_samples", 200),
-                                           t_end=probability.get("t_end", 30.0))
-            m["prob_mae"] = float(np.mean(np.abs(pl - prob_truth)))
-            results.setdefault("prob", {})[name] = pl.tolist()
-        passed, fails = verdict(m)
-        m["replicates"] = passed
-        m["fails"] = fails
-        results["models"][name] = {"metrics": m, "curves": cur.to_dict()}
-        log("  " + ", ".join(f"{k}={v:.3g}" for k, v in m.items() if isinstance(v, float)))
-        log(f"  replicates: {passed}" + ("" if passed else f" ({'; '.join(fails)})"))
+    ctx = dict(p1=p1, p2=p2, p2_values=p2_values, p1_range=p1_range, p2_range=p2_range, lpc_p2_values=lpc_p2_values,
+               center=center, params=params, grid1=grid1, grid2=grid2, samples=samples, probability=probability,
+               prob_truth=prob_truth, verbose=verbose)
+    names = list(learned)
+    done_ = {}
+    workers = max(1, min(int(workers or 1), len(names)))
+    if workers == 1:
+        for name in names:
+            done_[name] = score_one(true_sys, truth, learned[name], name, ctx)
+            if on_done:
+                on_done(name, len(done_), len(names))
+    else:
+        from concurrent.futures.process import BrokenProcessPool
+        try:
+            done_ = _score_parallel(true_sys, truth, learned, ctx, workers, on_done, log)
+        except (BrokenProcessPool, RuntimeError, OSError) as exc:      # e.g. called from a script without a main guard
+            log(f"Parallel scoring failed ({exc!r}); scoring the models one at a time")
+            done_ = {}
+            for name in names:
+                done_[name] = score_one(true_sys, truth, learned[name], name, ctx)
+                if on_done:
+                    on_done(name, len(done_), len(names))
+    for name in names:                       # keep the caller's order
+        m, curves, prob = done_[name]
+        results["models"][name] = {"metrics": m, "curves": curves}
+        if prob is not None:
+            results.setdefault("prob", {})[name] = prob
     if prob_truth is not None:
         results.setdefault("prob", {})["truth"] = prob_truth.tolist()
     return results
+
+
+def score_one(true_sys, truth: Curves, ls, name: str, ctx: dict):
+    """Every comparison for one learned system: (metrics, curves dict, probability chart or None)."""
+    from .learned import RunRef
+    if isinstance(ls, RunRef):
+        ls = ls.load()
+    log = print if ctx.get("verbose", True) else (lambda *a, **k: None)
+    p1, p2, params, probability = ctx["p1"], ctx["p2"], ctx["params"], ctx["probability"]
+    log(f"Model: {name}", flush=True)
+    cur = bifurcation_curves(ls, p1, p2, ctx["p2_values"], ctx["p1_range"], ctx["lpc_p2_values"], ctx["center"], None, name)
+    m = compare_curves(truth, cur, ctx["p1_range"], ctx["p2_range"])
+    m.update(stability_agreement(true_sys, ls, p1, ctx["grid1"], p2, ctx["grid2"], params))
+    m["extra_fixed"] = extra_fixed_points(true_sys, ls, p1, p2, ctx["samples"], params)
+    prob = None
+    if probability and hasattr(ls, "model"):
+        pl = learned_probability_chart(ls, p1, probability["p1_values"], p2, probability["p2_values"],
+                                       n_samples=probability.get("n_samples", 200),
+                                       t_end=probability.get("t_end", 30.0))
+        m["prob_mae"] = float(np.mean(np.abs(pl - ctx["prob_truth"])))
+        prob = pl.tolist()
+    passed, fails = verdict(m)
+    m["replicates"] = passed
+    m["fails"] = fails
+    log(f"[{name}] " + ", ".join(f"{k}={v:.3g}" for k, v in m.items() if isinstance(v, float)), flush=True)
+    log(f"[{name}] replicates: {passed}" + ("" if passed else f" ({'; '.join(fails)})"), flush=True)
+    return m, cur.to_dict(), prob
+
+
+def _worker_init():
+    """One thread per worker process: the parallelism is across models, not inside one."""
+    try:
+        import torch
+        torch.set_num_threads(1)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _score_worker(system_dict, truth, ref, name, ctx):
+    from ..systems import ODESystem
+    return name, score_one(ODESystem.from_dict(system_dict), truth, ref, name, ctx)
+
+
+def _score_parallel(true_sys, truth, learned, ctx, workers, on_done, log):
+    """Score the models in separate processes. Every value must be picklable: learned systems are passed as
+    RunRef pointers and loaded inside the worker."""
+    import multiprocessing as mp
+    import os
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    from .learned import RunRef
+    if not all(isinstance(v, RunRef) for v in learned.values()):
+        raise ValueError("workers > 1 needs RunRef pointers in `learned` (a loaded model cannot be sent to a process)")
+    log(f"Scoring {len(learned)} models, {workers} at a time")
+    keys = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+    saved = {k: os.environ.get(k) for k in keys}
+    os.environ.update({k: "1" for k in keys})          # inherited by the workers (no thread oversubscription)
+    out = {}
+    try:
+        with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn"), initializer=_worker_init) as ex:
+            futs = [ex.submit(_score_worker, true_sys.to_dict(), truth, ref, name, ctx) for name, ref in learned.items()]
+            for f in as_completed(futs):
+                name, r = f.result()
+                out[name] = r
+                if on_done:
+                    on_done(name, len(out), len(learned))
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return out
 
 
 def save_scorecard(results: dict, path) -> None:

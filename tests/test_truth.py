@@ -59,3 +59,18 @@ def test_scorecard_truth_moves_to_auto_values():
     assert abs(c.hopf[0][1] - 0.46557) < 1e-9 and c.hopf[0][2] == -0.05
     assert c.gh == [(0.3333, 0.7698)]
     assert len(c.lpc) == 1 and abs(c.lpc[0][1] - 0.4611) < 1e-9
+
+
+def test_cycle_window_scoring():
+    """Fold of cycles is scored by the cycle window (distance to the model's own Hopf curve), so a narrow
+    window is judged even when it is much thinner than the position tolerance."""
+    from nldlab.compare.scorecard import Curves, compare_curves
+    sl = [1.0, 1.5, 2.0]
+    t = Curves("t", "mu", "nu", hopf=[(v, 0.5 * v, -1.0) for v in sl], lpc=[(v, 0.5 * v - 0.004) for v in sl])
+    shifted = Curves("m", "mu", "nu", hopf=[(v, 0.5 * v + 0.01, -1.0) for v in sl],
+                     lpc=[(v, 0.5 * v + 0.01 - 0.0045) for v in sl])       # whole picture shifted, window right
+    wrong_side = Curves("w", "mu", "nu", hopf=[(v, 0.5 * v, -1.0) for v in sl], lpc=[(v, 0.5 * v + 0.004) for v in sl])
+    a = compare_curves(t, shifted, (0, 2), (1, 2))
+    b = compare_curves(t, wrong_side, (0, 2), (1, 2))
+    assert a["lpc_found"] == 1.0 and abs(a["lpc_window_err"] - 0.125) < 1e-9
+    assert b["lpc_found"] == 0.0 and b["lpc_found_all"] == 1.0

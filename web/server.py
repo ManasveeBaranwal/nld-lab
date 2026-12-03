@@ -1047,6 +1047,19 @@ def train_setup():
                   "findings": len(fl), "symmetric": any(f.get("label") == "Symmetry" for f in lk.get("structure", []))})
 
 
+@app.get("/api/train/used_seeds")
+def train_used_seeds():
+    """Seeds already used per model name for the current system. Training again with the same seed, data and
+    settings gives a byte-for-byte copy of the earlier model, so the Train page warns about it."""
+    s = current_system()
+    used: dict[str, list[int]] = {}
+    for r in registry().runs(system=s.name):
+        name = str(r.get("tag") or r["kind"]).split(":")[-1]
+        if r.get("seed") is not None and int(r["seed"]) not in used.setdefault(name, []):
+            used[name].append(int(r["seed"]))
+    return {k: sorted(v) for k, v in used.items()}
+
+
 @app.post("/api/train/estimate")
 def train_estimate(body: dict = Body(...)):
     from nldlab.assistant.actions import estimate_minutes

@@ -3,6 +3,37 @@
 Two papers, in this order: **A** (the software) first, because B needs a public, versioned code base to be
 reproducible. B's GPU runs can start while A is being written, since A is mostly writing and cleanup.
 
+**Order agreed with the user (2 Dec 2026):** refine everything first → public GitHub → JOSS → experiments
+and results → *Chaos*.
+
+---
+
+## Stage 0 — refinement before anything is public (proposal, to discuss)
+
+**R1. Trust in the results** (matters most: both papers stand on it)
+- Validation run: Analyse + AUTO-07p on all 13 library systems plus `bt_test`, `Td_1e`, `td_check_2` →
+  one agreement table (NLD-Lab vs AUTO-07p vs exact answers). This becomes a figure in the JOSS paper.
+- Where NLD-Lab differs from AUTO-07p: fix the engine (the planned "revise our engine to match AUTO").
+- Run BifurcationKit for real once, then fix it or mark it experimental.
+- Slow tests pass; fix the flaky export/import test; re-run Compare on `Td_1e`.
+
+**R2. Code clean-up**
+- Remove the old Streamlit interface (`app/`, `.streamlit/`, old launcher): replaced by the web app.
+- Split `web/server.py` (1,700 lines, ~110 functions) into a few files by page.
+- Linter (ruff) and consistent formatting; docstrings on the public functions.
+- Make it run on Linux/macOS: 8 files have Windows-specific parts; a `nldlab` start command; AUTO-07p build
+  on Linux.
+
+**R3. First-time user experience**
+- Fresh install from the README into a new environment, follow it exactly, fix every snag.
+- One worked tutorial end to end (`bt_test`: type the system → Analyse → Train → Compare).
+- Share page: set the maintainer address or switch the feature off for v0.1.
+
+**R4. Documentation and packaging**
+- README rewrite with screenshots; user guide in `docs/`; API reference.
+- CONTRIBUTING.md, CITATION.cff, CHANGELOG, version 0.1.0.
+- GitHub Actions test workflow (ready before the first push).
+
 ---
 
 ## Paper A — software paper: NLD-Lab

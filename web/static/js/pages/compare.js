@@ -21,7 +21,8 @@ const METRICS = [
   ["type_agree", "Type OK", "yes", "Super/subcritical type matches."],
   ["gh_err", "Bautin error", "rel", "Distance between Bautin points (in range units)."],
   ["lpc_err_rel", "Fold of cycles error", "rel", "Fold-of-cycles curve distance."],
-  ["lpc_found", "Fold of cycles found", "pct", "Share of fold-of-cycles points reproduced."],
+  ["lpc_window_err", "Cycle window error", "rel", "Relative error of the cycle-window width: the distance from the Hopf curve to the fold of cycles, model vs truth."],
+  ["lpc_found", "Fold of cycles found", "pct", "Share of fold-of-cycles points reproduced: the cycle window lies on the right side of the Hopf curve and its width is right within 50%."],
   ["stability_agree", "Stability OK", "yes", "Share of a parameter grid where the equilibrium's stability matches."],
   ["extra_fixed", "Extra equilibria", "num", "Mean number of spurious fixed points per parameter value."],
 ];
@@ -117,7 +118,7 @@ async function showCard(main, id) {
   $("#sc-sub", main).textContent = `evaluated against ${ctx.state.system.name}`;
   // summary per kind
   const byKind = {};
-  for (const [name, m] of models) { const k = kindOf(name); (byKind[k] ||= []).push([name, m]); }
+  for (const [name, m] of models) { if (m.metrics.identical_to) continue; const k = kindOf(name); (byKind[k] ||= []).push([name, m]); }
   const tiles = Object.entries(byKind).map(([k, list]) => {
     const ok = list.filter(([, m]) => m.metrics.replicates).length;
     const bad = ok === 0;
@@ -127,13 +128,13 @@ async function showCard(main, id) {
       <span class="text-body-sm ${bad ? "text-status-coral" : "text-primary"}">${ok} of ${list.length} ${list.length > 1 ? "seeds " : ""}replicate${reason ? ` · ${esc(reason)}` : ""}</span></div>`;
   }).join("");
   const table = `<div class="card p-5 flex flex-col gap-3"><div class="flex items-center justify-between"><span class="text-headline-sm">Model scorecard</span>${menuButton("sc-dl")}</div>
-    <div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Model ID</th><th>Type</th>${cols.map(([k, l, t, tip]) => `<th>${esc(l)} ${info(`${tip} Pass: ${HIGHER.includes(k) ? "≥" : "≤"} ${t === "pct" || t === "yes" ? Math.round(100 * th[k]) + "%" : th[k]}`)}</th>`).join("")}
+    <div class="overflow-x-auto"><table class="tbl"><thead><tr><th>Model ID</th><th>Type</th>${cols.map(([k, l, t, tip]) => `<th>${esc(l)} ${info(th[k] == null ? tip : `${tip} Pass: ${HIGHER.includes(k) ? "≥" : "≤"} ${t === "pct" || t === "yes" ? Math.round(100 * th[k]) + "%" : th[k]}`)}</th>`).join("")}
     ${hasF ? "<th>Your findings</th>" : ""}<th>Verdict</th></tr></thead><tbody>
-    ${models.map(([name, m]) => { const bad = !m.metrics.replicates; return `<tr class="${bad ? "bg-status-coral/5" : ""}"><td class="font-mono whitespace-nowrap">${esc(name)}</td><td>${esc(kindName(kindOf(name)))}</td>
+    ${models.map(([name, m]) => { const bad = !m.metrics.replicates; return `<tr class="${bad ? "bg-status-coral/5" : ""}"><td class="font-mono whitespace-nowrap">${esc(name)}${m.metrics.identical_to ? `<div class="text-label-sm text-on-surface-variant font-sans">exact copy of ${esc(m.metrics.identical_to)}</div>` : ""}</td><td>${esc(kindName(kindOf(name)))}</td>
       ${cols.map(([k, , t]) => { const v = m.metrics[k], p = passes(k, v, th); return `<td class="font-mono ${p === false ? "text-status-coral" : ""}">${fmt(v, t, p)}</td>`; }).join("")}
       ${hasF ? `<td class="font-mono">${m.metrics.findings_passed ?? 0} / ${m.metrics.findings_checked ?? 0}</td>` : ""}
       <td title="${esc((m.metrics.fails || []).join("; "))}">${m.metrics.replicates ? `<span class="text-status-sage inline-flex items-center gap-1">${icon("check_circle", "text-[17px]")} Pass</span>` : `<span class="text-status-coral inline-flex items-center gap-1">${icon("cancel", "text-[17px]")} Fail</span>`}</td></tr>`; }).join("")}</tbody></table></div>
-    ${models.some(([, m]) => m.metrics.lpc_near_hopf) ? `<p class="text-label-sm text-on-surface-variant">${Math.max(...models.map(([, m]) => m.metrics.lpc_near_hopf || 0))} fold-of-cycles point(s) lie closer to the Hopf curve than the position tolerance (next to a Bautin point, where the fold of cycles is born); they are not counted in "Fold of cycles found". Counting them, the share found is ${models.map(([n, m]) => `${esc(n)} ${Math.round(100 * (m.metrics.lpc_found_all ?? m.metrics.lpc_found))}%`).join(", ")}.</p>` : ""}
+    ${models.some(([, m]) => m.metrics.lpc_near_hopf) ? `<p class="text-label-sm text-on-surface-variant">${Math.max(...models.map(([, m]) => m.metrics.lpc_near_hopf || 0))} fold-of-cycles point(s) have a cycle window thinner than 0.2% of the range (next to a Bautin point, where the fold of cycles is born); they are not scored in "Fold of cycles found". The share of fold-of-cycles points that have a model point on the same slice at all is ${models.map(([n, m]) => `${esc(n)} ${Math.round(100 * (m.metrics.lpc_found_all ?? m.metrics.lpc_found))}%`).join(", ")}.</p>` : ""}
     ${models.some(([, m]) => (m.metrics.fails || []).length) ? `<details class="text-body-sm"><summary class="cursor-pointer text-primary w-fit">Why models fail</summary><ul class="mt-2 flex flex-col gap-1">
       ${models.filter(([, m]) => (m.metrics.fails || []).length).map(([n, m]) => `<li><span class="font-mono">${esc(n)}</span>: <span class="text-on-surface-variant">${esc(m.metrics.fails.join("; "))}</span></li>`).join("")}</ul></details>` : ""}</div>`;
   const is1d = !!sc.diagrams || (sc.truth && sc.truth.points);

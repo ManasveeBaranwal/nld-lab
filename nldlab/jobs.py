@@ -234,11 +234,40 @@ def _add_finding_anchors(system, anchors, fpts, dataset, weight):
 
 
 # --------------------------------------------------------------------- analysis
+def _identical_runs(root, rows: dict, run_ids: list) -> dict:
+    """Runs whose model file is byte-for-byte the same as an earlier run in the list (training again with the
+    same seed, data and settings gives an exact copy). {duplicate id: first id}."""
+    import hashlib
+    first, same = {}, {}
+    for rid in run_ids:
+        f = Path(root) / str(rows[rid].get("model_path") or "")
+        if not f.is_file():
+            continue
+        h = (rows[rid]["kind"], hashlib.sha256(f.read_bytes()).hexdigest())
+        if h in first:
+            same[rid] = first[h]
+        else:
+            first[h] = rid
+    return same
+
+
+def _copy_identical(res: dict, same: dict, label: dict) -> None:
+    """Give each identical copy the scores of the model it copies (they are the same model)."""
+    import copy
+    models = res.get("models") or {}
+    for dup, f in same.items():
+        if label[f] in models:
+            models[label[dup]] = copy.deepcopy(models[label[f]])
+            models[label[dup]].setdefault("metrics", {})["identical_to"] = label[f]
+    order = [label[r] for r in label if label[r] in models]       # keep the user's order
+    res["models"] = {k: models[k] for k in order} | {k: v for k, v in models.items() if k not in order}
+
+
 def run_analyse(cfg: dict, root="runs", status: Status | None = None) -> dict:
     import matplotlib
 
     matplotlib.use("Agg")
-    from .compare import as_system, plot_scorecard_grid, save_scorecard, scorecard, scorecard_table
+    from .compare import plot_scorecard_grid, save_scorecard, scorecard, scorecard_table
     from .compare.plots import plot_scorecard_1d
     from .compare.scorecard import scorecard_1d, scorecard_1d_table
     from .registry import Registry
@@ -252,18 +281,30 @@ def run_analyse(cfg: dict, root="runs", status: Status | None = None) -> dict:
     first = rows[run_ids[0]]
     system = reg.system_for_run(first["id"])
     vary = reg.dataset_info(first["dataset_id"])["vary"]
-    learned = {}
-    for rid in run_ids:
-        r = rows[rid]
-        name = f"{rid}:{r['tag'].split(':')[-1]}"
-        learned[name] = as_system(reg.load_model(rid), system, vary, name=name)
+    label = {rid: f"{rid}:{rows[rid]['tag'].split(':')[-1]}" for rid in run_ids}
+    same = _identical_runs(root, rows, run_ids)        # {duplicate run: first run with the same model file}
+    from .compare.learned import RunRef
+    sys_dict = system.to_dict()
+    refs = {label[rid]: RunRef(str(root), rid, sys_dict, list(vary), label[rid]) for rid in run_ids if rid not in same}
+    # models are scored in parallel processes (each loads its own model); several CPU cores, at most 8 at once
+    import os as _os
+    workers = int(cfg.get("workers") or min(8, max(1, (_os.cpu_count() or 2) // 2 - 1)))
+    learned_cache: dict = {}
+
+    def loaded():
+        if not learned_cache:
+            learned_cache.update({k: r.load() for k, r in refs.items()})
+        return learned_cache
+    if same:
+        st.update(f"{len(same)} model(s) are identical copies (same seed and data): each is scored once", 0.04)
     out = Path(cfg.get("out") or st.dir)
     out.mkdir(parents=True, exist_ok=True)
-    st.update(f"analysing {len(learned)} model(s) of {system.name}", 0.05)
+    st.update(f"analysing {len(refs)} model(s) of {system.name}", 0.05)
     center = np.zeros(system.n) if cfg.get("center_origin", True) else None
 
     if len(vary) == 1:
-        res = scorecard_1d(system, learned, vary[0], system.param_ranges[vary[0]], verbose=True)
+        res = scorecard_1d(system, loaded(), vary[0], system.param_ranges[vary[0]], verbose=True)
+        _copy_identical(res, same, label)
         table = scorecard_1d_table(res)
         fig = plot_scorecard_1d(res)
         from .figdata import diagram as _diagram_json
@@ -291,10 +332,14 @@ def run_analyse(cfg: dict, root="runs", status: Status | None = None) -> dict:
         from . import truth as T
         from .project import fingerprint as _fp
         tr = T.load(root, system.name, _fp(system))   # only a truth made for these equations and ranges
-        res = scorecard(system, learned, p1, p2, p2_values, p1_range, lpc_values, center=center,
-                        probability=probability, truth_override=tr)
+        def on_done(name, k, n):
+            st.update(f"scored {name} ({k} of {n} models)", 0.05 + 0.85 * k / n)
+
+        res = scorecard(system, refs, p1, p2, p2_values, p1_range, lpc_values, center=center,
+                        probability=probability, truth_override=tr, workers=workers, on_done=on_done)
         if probability:
             res["prob_axes"] = [probability["p1_values"].tolist(), probability["p2_values"].tolist()]
+        _copy_identical(res, same, label)
         table = scorecard_table(res)
         fig = plot_scorecard_grid(res, p1_range, p2_range)
     fig.savefig(out / "comparison.png", dpi=130)
@@ -308,7 +353,9 @@ def run_analyse(cfg: dict, root="runs", status: Status | None = None) -> dict:
         from .findings import clean, score_models
         findings = [clean(f) for f in findings]
         st.update("checking your findings on each model", 0.95)
-        fres = score_models(system, learned, findings, vary)
+        fres = score_models(system, loaded(), findings, vary)
+        for dup, first in same.items():
+            fres[label[dup]] = fres.get(label[first], {})
         mode = cfg.get("score_against", "both")
         res["findings"] = {"items": findings, "results": fres, "score_against": mode}
         lines = ["", "Your findings:"]
@@ -327,6 +374,10 @@ def run_analyse(cfg: dict, root="runs", status: Status | None = None) -> dict:
                 m.setdefault("fails", []).extend(f"your finding: {t}" for t in fails)
             lines.append(f"  {name}: {m['findings_passed']}/{m['findings_checked']} of your findings reproduced")
         table += "\n".join(lines)
+    if same:
+        table += "\n\nIdentical models (same model file: same seed, data and settings), scored once:\n" + "\n".join(
+            f"  {label[d]} = {label[f]}" for d, f in same.items())
+        res["identical"] = {label[d]: label[f] for d, f in same.items()}
     (out / "scorecard.txt").write_text(table + "\n")
     save_scorecard(res, out / "scorecard.json")
     _scorecard_csv(res, out / "scorecard.csv")

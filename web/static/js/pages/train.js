@@ -191,6 +191,25 @@ const estimate = debounce(async (main) => {
   } catch { el.textContent = ""; }
 }, 500);
 
+// Training again with a seed that was already used (same data and settings) gives an exact copy of the earlier
+// model: it adds nothing to a replicate study. Warn, and offer the next unused seeds.
+async function seedCheck(main, setup) {
+  const box = $("#seed-warn", main);
+  if (!box) return;
+  let used = {};
+  try { used = await api.get("/api/train/used_seeds"); } catch { return; }
+  const seeds = payload().seeds.length ? payload().seeds : [0];
+  const names = S.models.filter((m) => m.enabled).map((m) => m.name);
+  const clash = names.map((n) => [n, seeds.filter((x) => (used[n] || []).includes(x))]).filter(([, xs]) => xs.length);
+  if (!clash.length) { box.innerHTML = ""; return; }
+  const taken = new Set(names.flatMap((n) => used[n] || []));
+  const free = [];
+  for (let k = 0; free.length < seeds.length; k++) if (!taken.has(k)) free.push(k);
+  box.innerHTML = `<div class="mt-1 flex flex-col gap-2">${warnRow(`Already trained with ${clash.map(([n, xs]) => `${n} (seed ${xs.join(", ")})`).join(", ")}. With unchanged data and settings, the same seed gives an exact copy of that model, which adds nothing to a comparison of seeds.`)}
+    <div><button class="btn-secondary !py-1.5" id="seed-free">Use unused seeds: ${free.join(", ")}</button></div></div>`;
+  $("#seed-free", box).onclick = () => { S.seeds = free.join(", "); renderGo(main, setup); };
+}
+
 function renderGo(main, setup) {
   const box = $("#go", main);
   const n = S.models.filter((m) => m.enabled).length;
@@ -200,8 +219,10 @@ function renderGo(main, setup) {
     <div class="flex flex-wrap items-center gap-3">
       <input class="field !w-64 !font-sans !bg-surface-card" id="tag" placeholder="Experiment tag (e.g. tb-sweep-v1)" value="${esc(S.tag)}">
       <div class="flex items-center gap-2"><span class="label">Seeds</span>${info("Each model is trained once per seed. Several seeds (0, 1, 2) show whether a result is reliable.")}<input class="field !w-24 !bg-surface-card" id="seeds" value="${esc(S.seeds)}"></div>
-      <button class="btn-primary" id="train-go" ${!n || !S.vary.length ? "disabled" : ""}>${icon("play_arrow", "text-[18px]")} Train ${n * seeds} model${n * seeds === 1 ? "" : "s"}</button></div></div>`;
+      <button class="btn-primary" id="train-go" ${!n || !S.vary.length ? "disabled" : ""}>${icon("play_arrow", "text-[18px]")} Train ${n * seeds} model${n * seeds === 1 ? "" : "s"}</button></div>
+    <div id="seed-warn"></div></div>`;
   $("#seeds", box).onchange = (e) => { S.seeds = e.target.value; renderGo(main, setup); };
+  seedCheck(main, setup);
   $("#tag", box).oninput = (e) => (S.tag = e.target.value);
   $("#train-go", box).onclick = async () => {
     try {

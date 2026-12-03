@@ -19,6 +19,7 @@ SINDy models are better analysed exactly through ``model.to_system()``.
 from __future__ import annotations
 
 import copy
+from dataclasses import dataclass
 from collections.abc import Mapping
 
 import numpy as np
@@ -274,3 +275,19 @@ def as_system(model: DynamicsModel, template: ODESystem, vary, name: str | None 
         ranges = {k: template.param_ranges[k] for k in vary if k in template.param_ranges}
         return model.to_system(name=name or "learned_sindy", param_ranges=ranges, region=dict(template.region))
     return LearnedSystem(model, template, vary, name=name)
+
+
+@dataclass
+class RunRef:
+    """A picklable pointer to a trained model in the registry, loaded where it is needed (in a worker process)."""
+    root: str
+    run_id: int
+    system: dict          # the template system, as ODESystem.to_dict()
+    vary: list
+    name: str
+
+    def load(self):
+        from ..registry import Registry
+        from ..systems import ODESystem
+        return as_system(Registry(self.root).load_model(self.run_id), ODESystem.from_dict(self.system), self.vary,
+                         name=self.name)

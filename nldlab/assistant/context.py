@@ -68,7 +68,7 @@ def model_facts(reg, system_name: str, limit: int = 30) -> str:
     if not runs:
         return "No trained models for this system yet."
     lines = ["id | experiment | model | kind | weights | varied | dt | epochs | val 1-step | val 10-step | train s | "
-             "analysed: replicates, hopf_err, hopf_found, type_agree, gh_err, lpc_err_rel, stability_agree, extra_fixed"]
+             "analysed: replicates, hopf_err, hopf_found, type_agree, gh_err, lpc_err_rel, lpc_window_err, lpc_found, stability_agree, extra_fixed"]
     for r in runs:
         m = r["metrics"]
         try:
@@ -79,7 +79,7 @@ def model_facts(reg, system_name: str, limit: int = 30) -> str:
         ph = "not analysed"
         if "phase3_replicates" in m:
             ph = ", ".join(_fmt(m.get(f"phase3_{k}", "-")) for k in
-                           ("replicates", "hopf_err", "hopf_found", "type_agree", "gh_err", "lpc_err_rel",
+                           ("replicates", "hopf_err", "hopf_found", "type_agree", "gh_err", "lpc_err_rel", "lpc_window_err", "lpc_found",
                             "stability_agree", "extra_fixed"))
         exp, name = r["tag"].split(":")[0], r["tag"].split(":")[-1]
         lines.append(f"{r['id']} | {exp} | {name} | {r['kind']} | {r['n_params']} | {vary} | {dt} | "

@@ -54,6 +54,19 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
   280px left system panel, 360px right assistant). Pages: System, Analyse, Train, Compare, Library, Projects, Share.
   Reference: `NLD-Lab — portal structure for UI design (v2).md`.
 
+- `nldlab/experiments.py` + `scripts\run_experiments.bat SYSTEM [quick]` — the publishing checklist in one run:
+  ground truth, cross-check (if juliacall), every recommended model x seeds 0,1,2 (balanced sampling), BifNet and
+  BifNet-no-knowledge again with uniform sampling, one comparison, then `runs/experiments/<system>-<date>/report.md`
+  (k-of-3 seeds replicate, BifNet vs control, balanced vs uniform, threshold sensitivity at 3/5/10%) + results.json.
+  Note: "bifnet_plain" is trained as kind "bifnet" with w_eq = w_jac = w_far = 0 (same as web/server.py train_setup).
+- `nldlab/repro_kuptsov.py` + `scripts\run_repro_kuptsov.bat [quick]` — reruns Kuptsov, Panyushev & Stankevich,
+  Chaos 36, 053138 (2026) with our Euler map on `vdp_bautin` (their model 4) using their exact training settings
+  (N_h 100, 1e5+2.5e4 chunks of 10, dt 0.01, batch 1000, Adam 1e-3 constant, MAE, 1000 epochs), samples 1/2/3a/3b/3c
+  of their Table IV, and compares with their stated numbers: Bautin point of their map (-0.27, 2.5) vs true (0, 0);
+  fixed point (0.0167, 0.0044) with |multiplier| 0.9910 (true 0.99114) at mu=4, lam=-1.78; 5 fixed points (Table III).
+  Writes `runs/repro_kuptsov/<date>/report.md`.
+
+
 ## Rules (agreed with the user — keep them)
 - All maths in the UI is typeset with KaTeX (data-tex attributes, `tex.py`), never plain "bookish" text.
 - Plots: Plotly, white background, downloadable as PNG/SVG/interactive HTML/CSV.
@@ -64,7 +77,7 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
 - Ask before big rewrites; the user often wants to discuss first ("don't make anything until asked").
 - Explain results in plain words; the user is a researcher, not a web developer.
 
-## Status (2 Dec 2026)
+## Status (3 Dec 2026)
 - Web app rebuilt to match all five Stitch screens; tested end to end headless.
 - Verified test systems (exact answers known):
   - `bt_test`: x' = y, y' = mu + nu*x + x^2 - x*y (Bogdanov–Takens). Engine gives supercritical Hopf at mu = 0
@@ -92,7 +105,33 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
   (return-map centre follows the focus, "settled" event); scorecard ignores fold-of-cycles points closer to the Hopf
   curve than the tolerance (`lpc_found_all` keeps the raw share); quick compare uses 8 LPC slices.
 
+- Seeds and fold-of-cycles scoring (3 Dec): retraining with the same seed, data and settings gives a byte-identical
+  model (`td_check_2`: 35 runs were only 12 distinct models). Compare hashes model files (`jobs._identical_runs`) and
+  scores each distinct model once (`identical_to` in metrics, `res["identical"]`); Train page warns about used seeds
+  (`/api/train/used_seeds`, "Use unused seeds"). Fold of cycles is now scored by the cycle window = fold of cycles
+  minus Hopf point on the same slice, model vs truth (`lpc_window_err`; `lpc_found` = right side and width within
+  `LPC_WINDOW_REL` 50%; windows thinner than `LPC_GAP_FLOOR` 0.2% of the range are not scored). The old rule
+  (ignore points within 5% of the range from Hopf) skipped every point of `td_check_2`, whose window is ~0.005 wide.
+  `bifurcation_curves` scans the Hopf curve at the LPC slices too, so both ends of the window are on one slice.
+  The verdict flips with the seed for 4 of 5 neural model types on `td_check_2`: always use several seeds.
+- Parallel Compare (3 Dec): `scorecard(..., workers=)` scores each model in its own process (`score_one`, models
+  passed as picklable `compare.learned.RunRef`, loaded in the worker; 1 thread per worker; serial fallback if the
+  pool fails). `run_analyse` uses min(8, cores/2 - 1) workers (`cfg["workers"]` overrides). td_check_2, 12 models:
+  77 -> 14 min, identical scores. Scripts that call it need an `if __name__ == "__main__"` guard (Windows spawn).
+  Scorecard stores `lpc_window_rel` (per scored fold-of-cycles point) so `lpc_found_at(rel, tol)` can re-score the
+  cycle-window tolerance; experiments.py threshold sensitivity uses 25/50/100%.
+
+- Publishing checklist (user's list): (1) cross-check agrees with BifurcationKit on bt_test, Bautin, a 3D system —
+  not yet run; (2) ground truth exact on bt_test & Bautin — DONE; (3) threshold sensitivity — on the Td_1e scorecard
+  SINDy, Neural ODE, both BifNet-no-knowledge pass at 3/5/10%; Euler map and BifNet fail at 3% only (GH error ~4%);
+  (4) seeds, (5) BifNet vs control, (6) balanced vs uniform — scripted in experiments.py, tested at tiny scale
+  (pipeline works), real runs pending on the user's GPU; (7) Kuptsov comparison — scripted in repro_kuptsov.py,
+  tested at tiny scale, real run pending. CPU here: ~100 s per epoch for their setting, so it must run on the GPU.
+
+
 ## Open items
+0. Run `run_repro_kuptsov.bat quick` and `run_experiments.bat bt_test quick` (then Td_1e and a 3D system) on the GPU;
+   read the report.md files with the user. Compare now runs models in parallel (see above).
 1. Run `scripts\install_bifurcationkit.bat`, then the cross-check on `bt_test` (Analyse page) — debug the Julia driver in `crosscheck.py`.
    (AUTO-07p is built and verified: Bautin and BT give the exact answers; Td_1e 3/3 points + 14/14 cycles agree.)
 2. Ollama reinstalled and working; assistant uses `qwen3.5:9b` (12–26 s per answer). The Ollama app's own
