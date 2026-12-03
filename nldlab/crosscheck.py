@@ -256,36 +256,52 @@ def _ours_kind(k: str) -> str:
     return OURS.get(k, k.lower())
 
 
-def _compare_lpc(mine, theirs, p1, p2, ranges, tool):
+def _compare_lpc(mine, theirs, p1, p2, ranges, tool, ends=None):
     """One row for the fold-of-cycles curve: each of NLD-Lab's points against the other tool's curve,
-    read at the same value of the second parameter. The row shows the point with the largest gap."""
-    has = lambda c: isinstance(c, dict) and len(c.get("p1") or []) > 1  # noqa: E731
-    if not (has(mine) or has(theirs)) or p1 not in ranges or p2 not in ranges:
+    read at the same value of the second parameter. The row shows the point with the largest gap.
+
+    ``ends``: NLD-Lab's points where a stable cycle ends without a visible partner. Next to the other tool's
+    fold-of-cycles curve such a point is that fold (glued to a homoclinic loop) and is compared; elsewhere it is
+    a homoclinic loop, which is not a fold of cycles, and is left out."""
+    has = lambda c: isinstance(c, dict) and len(c.get("p1") or []) > 0  # noqa: E731
+    if p1 not in ranges or p2 not in ranges:
         return None
-    row = {"where": f"{p1}, {p2}", "kind": "fold of cycles (curve)"}
-    if not has(theirs):
-        return {**row, "ours": [mine["p1"][0], mine["p2"][0]], "bk": None, "agree": False, "note": f"{tool} found no fold-of-cycles curve"}
-    if not has(mine):
-        k = len(theirs["p1"]) // 2
-        return {**row, "ours": None, "bk": [theirs["p1"][k], theirs["p2"][k]], "agree": False, "note": f"only {tool} found this curve"}
     w1 = abs(ranges[p1][1] - ranges[p1][0]) or 1.0
+    row = {"where": f"{p1}, {p2}", "kind": "fold of cycles (curve)"}
+    if not has(theirs) or len(theirs.get("p1") or []) < 2:
+        if not has(mine):
+            return None
+        return {**row, "ours": [mine["p1"][0], mine["p2"][0]], "bk": None, "agree": False, "note": f"{tool} found no fold-of-cycles curve"}
     t1, t2 = np.asarray(theirs["p1"], float), np.asarray(theirs["p2"], float)
-    worst, n = None, 0
-    for a, b in zip(mine["p1"], mine["p2"]):
+
+    def theirs_at(a, b):
         # the other curve's p1 at this p2, from its nearest segment that spans b
         cands = []
         for i in range(len(t2) - 1):
             lo, hi = sorted((t2[i], t2[i + 1]))
             if lo <= b <= hi and hi > lo:
                 cands.append(t1[i] + (b - t2[i]) / (t2[i + 1] - t2[i]) * (t1[i + 1] - t1[i]))
-        if not cands:
+        return min(cands, key=lambda c: abs(c - a)) if cands else None
+
+    pts = list(zip(mine["p1"], mine["p2"])) if has(mine) else []
+    if has(ends):
+        for a, b in zip(ends["p1"], ends["p2"]):
+            v = theirs_at(a, b)
+            if v is not None and abs(v - a) / w1 < 0.05:
+                pts.append((a, b))
+    if not pts:
+        k = len(theirs["p1"]) // 2
+        return {**row, "ours": None, "bk": [theirs["p1"][k], theirs["p2"][k]], "agree": False, "note": f"only {tool} found this curve"}
+    worst, n = None, 0
+    for a, b in pts:
+        v = theirs_at(a, b)
+        if v is None:
             continue
-        v = min(cands, key=lambda c: abs(c - a))
         n += 1
         if worst is None or abs(v - a) > worst[0]:
             worst = (abs(v - a), a, b, v)
     if worst is None:
-        return {**row, "ours": [mine["p1"][0], mine["p2"][0]], "bk": None, "agree": False,
+        return {**row, "ours": [pts[0][0], pts[0][1]], "bk": None, "agree": False,
                 "note": f"the two curves cover different {p2} ranges"}
     d, a, b, v = worst
     return {**row, "ours": [float(a), float(b)], "bk": [float(v), float(b)], "diff": float(d), "agree": bool(d / w1 < 0.02),
@@ -358,7 +374,8 @@ def compare(ours: dict, bk: dict, ranges: dict, tool: str = "BifurcationKit") ->
             if k not in used:
                 rows.append({"where": f"{p1}, {p2}", "kind": KIND.get(m["kind"], m["kind"]), "ours": [m["p1"], m["p2"]],
                              "bk": None, "agree": False, "note": "only NLD-Lab found this"})
-    lpc_row = _compare_lpc(two.get("lpc"), (bk.get("curves") or {}).get("lpc"), two.get("p1"), two.get("p2"), ranges, tool)
+    lpc_row = _compare_lpc(two.get("lpc"), (bk.get("curves") or {}).get("lpc"), two.get("p1"), two.get("p2"), ranges, tool,
+                           ends=two.get("cyc_end"))
     if lpc_row:
         rows.append(lpc_row)
     cyc = []

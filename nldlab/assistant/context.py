@@ -68,7 +68,7 @@ def model_facts(reg, system_name: str, limit: int = 30) -> str:
     if not runs:
         return "No trained models for this system yet."
     lines = ["id | experiment | model | kind | weights | varied | dt | epochs | val 1-step | val 10-step | train s | "
-             "analysed: replicates, hopf_err, hopf_found, type_agree, gh_err, lpc_err_rel, lpc_window_err, lpc_found, stability_agree, extra_fixed"]
+             "analysed: replicates, hopf_err, hopf_found, type_agree, gh_err, lpc_err_rel, lpc_window_err, lpc_found, cyc_end_err_rel, cyc_end_found, stability_agree, extra_fixed"]
     for r in runs:
         m = r["metrics"]
         try:
@@ -79,7 +79,7 @@ def model_facts(reg, system_name: str, limit: int = 30) -> str:
         ph = "not analysed"
         if "phase3_replicates" in m:
             ph = ", ".join(_fmt(m.get(f"phase3_{k}", "-")) for k in
-                           ("replicates", "hopf_err", "hopf_found", "type_agree", "gh_err", "lpc_err_rel", "lpc_window_err", "lpc_found",
+                           ("replicates", "hopf_err", "hopf_found", "type_agree", "gh_err", "lpc_err_rel", "lpc_window_err", "lpc_found", "cyc_end_err_rel", "cyc_end_found",
                             "stability_agree", "extra_fixed"))
         exp, name = r["tag"].split(":")[0], r["tag"].split(":")[-1]
         lines.append(f"{r['id']} | {exp} | {name} | {r['kind']} | {r['n_params']} | {vary} | {dt} | "
@@ -169,6 +169,9 @@ def two_param_summary(res, lpc=None) -> str:
             pts = ", ".join(f"({_fmt(a)}, {_fmt(b)})" for a, b in list(zip(c["p1"], c["p2"]))[:12])
             lines.append(f"  {kind} curve points ({res.p1}, {res.p2}): {pts}")
     if lpc and len(lpc.get("p1", [])):
-        lines.append("  fold of cycles: " + ", ".join(f"({_fmt(a)}, {_fmt(b)})" for a, b in
-                                                     list(zip(lpc["p1"], lpc["p2"]))[:12]))
+        edge = list(lpc.get("edge", [False] * len(lpc["p1"])))
+        for label, keep in (("fold of cycles", False), ("stable cycle ends (homoclinic loop)", True)):
+            pts = [(a, b) for a, b, e in zip(lpc["p1"], lpc["p2"], edge) if bool(e) == keep][:12]
+            if pts:
+                lines.append(f"  {label}: " + ", ".join(f"({_fmt(a)}, {_fmt(b)})" for a, b in pts))
     return "\n".join(lines)

@@ -74,3 +74,43 @@ def test_cycle_window_scoring():
     b = compare_curves(t, wrong_side, (0, 2), (1, 2))
     assert a["lpc_found"] == 1.0 and abs(a["lpc_window_err"] - 0.125) < 1e-9
     assert b["lpc_found"] == 0.0 and b["lpc_found_all"] == 1.0
+
+
+def test_cycle_end_is_not_a_fold_of_cycles():
+    """A stable cycle that ends at a homoclinic loop (Bogdanov-Takens) is scored as a cycle end, not as a fold of
+    cycles; next to another tool's fold-of-cycles curve (a fold glued to a homoclinic loop) it counts as that fold."""
+    import numpy as np
+
+    from nldlab.compare.scorecard import Curves, compare_curves
+    from nldlab.crosscheck import _compare_lpc
+    from nldlab.figdata import two_param
+
+    ranges = {"a": [-1.0, 1.0], "b": [-2.0, 2.0]}
+    ends = {"p1": [-0.3, -0.6], "p2": [-1.0, -1.5]}
+    # BT: no tool has a fold of cycles, ours has only cycle ends -> no disagreement row
+    assert _compare_lpc(None, None, "a", "b", ranges, "AUTO-07p", ends=ends) is None
+    # td_check_2-like: the other tool's fold-of-cycles curve passes through our cycle ends -> they agree
+    theirs = {"p1": [-0.2, -0.4, -0.7], "p2": [-0.5, -1.0, -1.5]}
+    theirs["p1"][1], theirs["p1"][2] = -0.301, -0.601
+    row = _compare_lpc(None, theirs, "a", "b", ranges, "AUTO-07p", ends=ends)
+    assert row["agree"] and "2 points" in row["note"]
+    # a cycle end far from their curve is left out (it is a homoclinic loop, not their fold)
+    row = _compare_lpc(None, theirs, "a", "b", ranges, "AUTO-07p", ends={"p1": [0.5], "p2": [-1.0]})
+    assert row["ours"] is None and not row["agree"]
+
+    # figure data: edge points go to cyc_end
+    class R:
+        p1, p2, codim2 = "a", "b", []
+
+        @staticmethod
+        def curve(kind):
+            return {"p1": np.array([]), "p2": np.array([])}
+    fd = two_param(R, {"p1": np.array([0.1, -0.3]), "p2": np.array([1.0, -1.0]), "edge": np.array([False, True])})
+    assert fd["lpc"] == {"p1": [0.1], "p2": [1.0]} and fd["cyc_end"] == {"p1": [-0.3], "p2": [-1.0]}
+
+    # scorecard: cycle ends are scored on their own; a model's fold point may stand for a true cycle end
+    truth = Curves("t", "a", "b", cyc_end=[(-1.0, -0.3), (-1.5, -0.6)])
+    model = Curves("m", "a", "b", lpc=[(-1.0, -0.32)], cyc_end=[(-1.5, -0.6)])
+    m = compare_curves(truth, model, ranges["a"], ranges["b"])
+    assert m["cyc_end_found"] == 1.0 and abs(m["cyc_end_err_rel"] - 0.005) < 1e-9
+    assert "lpc_found" not in m                 # no true fold of cycles: nothing to score there

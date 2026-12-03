@@ -23,10 +23,12 @@ const METRICS = [
   ["lpc_err_rel", "Fold of cycles error", "rel", "Fold-of-cycles curve distance."],
   ["lpc_window_err", "Cycle window error", "rel", "Relative error of the cycle-window width: the distance from the Hopf curve to the fold of cycles, model vs truth."],
   ["lpc_found", "Fold of cycles found", "pct", "Share of fold-of-cycles points reproduced: the cycle window lies on the right side of the Hopf curve and its width is right within 50%."],
+  ["cyc_end_err_rel", "Cycle end error", "rel", "Where the stable cycle ends at a homoclinic loop (it vanishes with no partner cycle; not a fold of cycles): distance between model and truth, as a share of the range."],
+  ["cyc_end_found", "Cycle end found", "pct", "Share of the true cycle-end points that the model has on the same slice."],
   ["stability_agree", "Stability OK", "yes", "Share of a parameter grid where the equilibrium's stability matches."],
   ["extra_fixed", "Extra equilibria", "num", "Mean number of spurious fixed points per parameter value."],
 ];
-const HIGHER = ["special_found", "hopf_found", "type_agree", "lpc_found", "stability_agree"];
+const HIGHER = ["special_found", "hopf_found", "type_agree", "lpc_found", "cyc_end_found", "stability_agree"];
 function passes(k, v, th) {
   if (v == null || th[k] == null) return null;
   return HIGHER.includes(k) ? v >= th[k] : v <= th[k];
@@ -226,6 +228,9 @@ function drawPanels(box, sc, models, is1d) {
     const lpc = (c.lpc || []).slice().sort((a, b) => a[0] - b[0]);
     if (lpc.length) out.push({ type: "scatter", mode: "lines", x: lpc.map((h) => h[1]), y: lpc.map((h) => h[0]), hoverinfo: "skip",
       line: { color: grey ? "#e2ded4" : "#B45309", width: grey ? 3 : 1.4, dash: "dot" } });
+    const ce = (c.cyc_end || []).slice().sort((a, b) => a[0] - b[0]);
+    if (ce.length) out.push({ type: "scatter", mode: "lines+markers", x: ce.map((h) => h[1]), y: ce.map((h) => h[0]), hoverinfo: "skip",
+      line: { color: grey ? "#e2ded4" : "#7C3AED", width: grey ? 3 : 1.4, dash: "dashdot" }, marker: { size: grey ? 0 : 4, symbol: "x", color: "#7C3AED" } });
     for (const [lab, pts] of [["GH", c.gh || []], ["BT", c.bt || []]]) if (pts.length) out.push({ type: "scatter", mode: grey ? "markers" : "markers+text", x: pts.map((p) => p[0]), y: pts.map((p) => p[1]),
       text: pts.map(() => lab), textposition: "top right", textfont: { size: 9 }, hovertemplate: `${lab}<extra></extra>`, marker: { size: grey ? 7 : 8, symbol: "star", color: grey ? "#c9c4b9" : COLORS.ink } });
     return out;

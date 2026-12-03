@@ -30,6 +30,7 @@ def plot_model_vs_truth(results: dict, name: str, ax=None, p1_range=None, p2_ran
         ax.pcolormesh(xv, yv, np.array(prob), cmap="RdPu", vmin=0, vmax=1, shading="nearest", alpha=0.85)
     _line(ax, [(h[0], h[1]) for h in truth["hopf"]], TRUE_H, "-", 2.5, "true Hopf")
     _line(ax, truth["lpc"], TRUE_LPC, "-", 2.5, "true fold of cycles")
+    _line(ax, truth.get("cyc_end") or [], TRUE_LPC, ":", 2.5, "true cycle end (homoclinic)")
     for g in truth["gh"]:
         ax.plot(g[0], g[1], "*", ms=16, color="black", zorder=6, label="true Bautin (GH)")
     hl = [(h[0], h[1]) for h in cur["hopf"]]
@@ -39,6 +40,7 @@ def plot_model_vs_truth(results: dict, name: str, ax=None, p1_range=None, p2_ran
         ax.plot(a[sup, 1], a[sup, 0], "o", color=LEARN_H, ms=6, label="model Hopf/NS, super")
         ax.plot(a[~sup, 1], a[~sup, 0], "o", mfc="white", color=LEARN_H, ms=6, label="model Hopf/NS, sub")
     _line(ax, cur["lpc"], LEARN_LPC, "--", 1.8, "model fold of cycles", marker="x")
+    _line(ax, cur.get("cyc_end") or [], LEARN_LPC, ":", 1.8, "model cycle end (homoclinic)", marker="+")
     for g in cur["gh"]:
         ax.plot(g[0], g[1], "*", ms=14, color=LEARN_H, mec="black", zorder=7, label="model Bautin")
     if p1_range:

@@ -36,7 +36,7 @@ LEVELS = {
 }
 KIND_NAME = {"sindy": "SINDy", "bifnet": "BifNet", "bifnet_plain": "BifNet (no knowledge)", "euler_map": "Euler map",
              "mlp_map": "MLP map", "neural_ode": "Neural ODE", "esn": "Reservoir"}
-KEY_METRICS = ["hopf_err_rel", "gh_err", "lpc_err_rel", "lpc_found", "stability_agree", "extra_fixed",
+KEY_METRICS = ["hopf_err_rel", "gh_err", "lpc_err_rel", "lpc_found", "cyc_end_err_rel", "cyc_end_found", "stability_agree", "extra_fixed",
                "special_err_rel", "special_found", "special_extra"]
 
 
@@ -69,7 +69,7 @@ def thresholds_at(level: dict, one_d: bool) -> dict:
     for k, v in base.items():
         if k.endswith(("err", "err_rel")):
             out[k] = level["err"]
-        elif k == "lpc_found":
+        elif k in ("lpc_found", "cyc_end_found"):
             out[k] = level["lpc_share"]
         elif k in ("extra_fixed", "special_extra"):
             out[k] = v
@@ -270,9 +270,9 @@ def report_md(system, vary, results, sc) -> str:
         L += [f"{cc['agree']} of {cc['total']} bifurcation points agree (BifurcationKit {cc['bifurcationkit']}). "
               "Details on the Analyse page.", ""]
     # item 4
-    met_cols = [k for k in ("hopf_err_rel", "gh_err", "lpc_err_rel", "lpc_found", "stability_agree", "extra_fixed",
+    met_cols = [k for k in ("hopf_err_rel", "gh_err", "lpc_err_rel", "lpc_found", "cyc_end_err_rel", "cyc_end_found", "stability_agree", "extra_fixed",
                             "special_err_rel", "special_found") if any(k in g["metrics"] for g in rep["groups"])]
-    pct = {"lpc_found", "stability_agree", "special_found"}
+    pct = {"lpc_found", "cyc_end_found", "stability_agree", "special_found"}
     L += ["## 2. Replication across seeds", "",
           "Each model trained once per seed (same data, different initial weights). Mean ± standard deviation over seeds.", "",
           "| Model | Sampling | Replicate | " + " | ".join(met_cols) + " |",

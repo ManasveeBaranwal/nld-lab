@@ -132,7 +132,14 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
 ## Open items
 0. Run `run_repro_kuptsov.bat quick` and `run_experiments.bat bt_test quick` (then Td_1e and a 3D system) on the GPU;
    read the report.md files with the user. Compare now runs models in parallel (see above).
-1. Run `scripts\install_bifurcationkit.bat`, then the cross-check on `bt_test` (Analyse page) — debug the Julia driver in `crosscheck.py`.
+1. BifurcationKit 0.9.0 is installed and ran on `bogdanov_takens` (= bt_test) on 3 Dec: Hopf, fold, BT and 8/8 cycles agree
+   with the exact answers. Still to check: Bautin and a 3D system. FIXED (3 Dec): cycle ends (cycles.py `edge=True`: the stable
+   cycle vanishes with no partner, i.e. at a homoclinic loop) are no longer called "fold of cycles". `Curves.cyc_end`
+   holds them; scored as `cyc_end_err_rel` / `cyc_end_found` (THRESHOLDS 0.05 / 0.9; a model's fold of cycles may
+   match a true cycle end and vice versa); `apply_to_curves` drops cycle ends within 5% of AUTO's LPC curve;
+   `crosscheck._compare_lpc` counts cycle ends only near the other tool's LPC curve (BT now 3/3 + 8/8 cycles).
+   Shown as "stable cycle ends (homoclinic loop)" in plots. td_check_2 scores unchanged (its ends lie on AUTO's LPC);
+   BT experiment re-scored: `runs/experiments/bogdanov_takens-20261203-2048/report_v2.md`.
    (AUTO-07p is built and verified: Bautin and BT give the exact answers; Td_1e 3/3 points + 14/14 cycles agree.)
 2. Ollama reinstalled and working; assistant uses `qwen3.5:9b` (12–26 s per answer). The Ollama app's own
    "Model location" setting points to `E:\Ollama\models` (it overrides the user env var `OLLAMA_MODELS=D:\Ollama\models`);

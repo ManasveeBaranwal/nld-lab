@@ -117,7 +117,7 @@ def consensus(ours: dict, auto: dict, bk: dict | None, ranges: dict) -> list[dic
     # the fold-of-cycles curve (BifurcationKit votes only if it computed one)
     lpc_auto = (auto.get("curves") or {}).get("lpc")
     if lpc_auto and len(lpc_auto.get("p1") or []) > 1 and p1 in ranges and p2 in ranges:
-        rn = _compare_lpc(two.get("lpc"), lpc_auto, p1, p2, ranges, TOOL)
+        rn = _compare_lpc(two.get("lpc"), lpc_auto, p1, p2, ranges, TOOL, ends=two.get("cyc_end"))
         rec = {"where": f"{p1}, {p2}", "kind": "fold of cycles (curve)", "value": None, "curve": lpc_auto,
                "tools": {"nldlab": {"v": rn.get("ours") if rn else None, "agree": bool(rn and rn.get("agree"))}}}
         if bk_has_lpc:
@@ -310,6 +310,10 @@ def apply_to_curves(curves, truth: dict, p1_range, lpc_p2_values=None) -> list[s
         lo, hi = map(float, p1_range)
         curves.lpc = [(float(v), x) for v in lpc_p2_values for x in _crossings(lpc, float(v), 0.15 * w1) if lo <= x <= hi]
         notes.append("fold of cycles from AUTO-07p")
+        # a cycle end next to AUTO-07p's fold of cycles on the same slice was that fold (glued to a homoclinic loop)
+        ends = getattr(curves, "cyc_end", None) or []
+        curves.cyc_end = [e for e in ends if not any(abs(e[0] - v) < 1e-9 and abs(e[1] - x) < 0.05 * w1
+                                                         for v, x in curves.lpc)]
     return notes
 
 

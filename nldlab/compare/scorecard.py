@@ -40,6 +40,8 @@ THRESHOLDS = {
     "gh_err": 0.05,            # Bautin point within 5% of the ranges
     "lpc_err_rel": 0.05,
     "lpc_found": 0.9,
+    "cyc_end_err_rel": 0.05,   # where the stable cycle ends at a homoclinic loop, within 5% of the p1 range
+    "cyc_end_found": 0.9,
     "stability_agree": 0.95,
     "extra_fixed": 0.0,
 }
@@ -54,7 +56,10 @@ class Curves:
     lp: list = field(default_factory=list)        # (p2, p1)
     gh: list = field(default_factory=list)        # (p1, p2)
     bt: list = field(default_factory=list)
-    lpc: list = field(default_factory=list)       # (p2, p1)
+    lpc: list = field(default_factory=list)       # (p2, p1) fold of cycles: two cycles meet and vanish
+    # (p2, p1) where the stable cycle ends without a visible partner cycle: at a homoclinic loop (or a fold of
+    # cycles too close to one to tell apart). Not a fold of cycles: AUTO-07p and BifurcationKit report none there.
+    cyc_end: list = field(default_factory=list)
 
     def to_dict(self):
         return {k: v for k, v in self.__dict__.items()}
@@ -89,9 +94,11 @@ def bifurcation_curves(system, p1, p2, p2_values, p1_range=None, lpc_p2_values=N
         try:
             hopf = {"p1": [h[1] for h in c.hopf], "p2": [h[0] for h in c.hopf]}
             lpc = cycle_fold_curve(system, p1, p2, lpc_p2_values, params, p1_range, center, hopf=hopf)
-            c.lpc = [(float(a), float(b)) for a, b in zip(lpc["p2"], lpc["p1"])]
+            edge = lpc.get("edge", np.zeros(len(lpc["p1"]), bool))
+            c.lpc = [(float(a), float(b)) for a, b, e in zip(lpc["p2"], lpc["p1"], edge) if not e]
+            c.cyc_end = [(float(a), float(b)) for a, b, e in zip(lpc["p2"], lpc["p1"], edge) if e]
         except Exception as exc:  # noqa: BLE001 - a learned model may defeat the cycle finder
-            c.lpc = []
+            c.lpc, c.cyc_end = [], []
             print(f"  fold-of-cycles curve failed for {c.name}: {exc}")
     return c
 
@@ -162,8 +169,16 @@ def compare_curves(truth: Curves, learned: Curves, p1_range, p2_range) -> dict:
         else:
             out["gh_err"] = float("inf")
         out["gh_learned"] = [list(map(float, g)) for g in learned.gh]
+    # a model's "cycle end" may be its version of a fold of cycles glued to a homoclinic loop, and the other way
+    # round: both kinds of model point are candidates for both kinds of true point
+    learned_ends = list(learned.lpc) + list(getattr(learned, "cyc_end", []) or [])
+    if getattr(truth, "cyc_end", None):
+        pairs, n_true, _ = _match_by_slice(truth.cyc_end, learned_ends, 0.25 * w1)
+        errs = [abs(a[1] - b[1]) for a, b in pairs]
+        out["cyc_end_err_rel"] = float(np.mean(errs)) / w1 if errs else float("nan")
+        out["cyc_end_found"] = len(pairs) / n_true if n_true else float("nan")
     if truth.lpc:
-        pairs, n_true, _ = _match_by_slice(truth.lpc, learned.lpc, 0.25 * w1)
+        pairs, n_true, _ = _match_by_slice(truth.lpc, learned_ends, 0.25 * w1)
         errs = [abs(a[1] - b[1]) for a, b in pairs]
         out["lpc_err"] = float(np.mean(errs)) if errs else float("nan")
         out["lpc_err_rel"] = out["lpc_err"] / w1 if errs else float("nan")
@@ -454,7 +469,7 @@ def save_scorecard(results: dict, path) -> None:
 def scorecard_table(results: dict, extra: dict | None = None) -> str:
     """Plain-text table, one row per model."""
     cols = [("hopf_err", "Hopf err"), ("hopf_found", "found"), ("type_agree", "type ok"), ("gh_err", "GH err"),
-            ("lpc_err", "LPC err"), ("lpc_found", "LPC found"), ("stability_agree", "stab ok"),
+            ("lpc_err", "LPC err"), ("lpc_found", "LPC found"), ("cyc_end_err_rel", "end err"), ("stability_agree", "stab ok"),
             ("extra_fixed", "extra FP"), ("prob_mae", "prob MAE")]
     head = f"{'model':<16}" + "".join(f"{h:>10}" for _, h in cols) + "  replicates"
     lines = [head, "-" * len(head)]

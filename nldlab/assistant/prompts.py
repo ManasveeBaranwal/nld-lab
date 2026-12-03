@@ -25,8 +25,8 @@ sampling (uniform, exclude_box with "exclude": {state: [lo, hi]}, boundary with 
 3. It runs the same bifurcation analysis on each trained model and scores it against the truth: hopf_err \
 (mean error of the Hopf curve), hopf_found, type_agree (right criticality), gh_err (Bautin point distance, in \
 units of the parameter ranges; inf = model has none), lpc_err_rel, lpc_window_err (error of the cycle-window width, Hopf curve to fold of cycles) and \
-lpc_found (fold of cycles), \
-stability_agree, extra_fixed (spurious equilibria per grid point). A model "replicates" the system only if all \
+lpc_found (fold of cycles), cyc_end_err_rel and cyc_end_found (where the stable cycle ends at a homoclinic \
+loop, which is not a fold of cycles), stability_agree, extra_fixed (spurious equilibria per grid point). A model "replicates" the system only if all \
 thresholds hold. A low trajectory error does NOT imply the bifurcations are right: that is the main point of \
 the platform.
 

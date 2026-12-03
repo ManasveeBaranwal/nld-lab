@@ -126,6 +126,7 @@ export function twoParamPlot(div, t, sys) {
       hovertemplate: `${plain(sys, t.p1)} = %{x:.4g}<br>${plain(sys, t.p2)} = %{y:.4g}<extra>${name}</extra>` });
   }
   if (t.lpc) traces.push({ type: "scatter", mode: "lines+markers", x: t.lpc.p1, y: t.lpc.p2, line: { color: COLORS.cycle, width: 2 }, marker: { size: 4 }, name: "fold of cycles" });
+  if (t.cyc_end) traces.push({ type: "scatter", mode: "lines+markers", x: t.cyc_end.p1, y: t.cyc_end.p2, line: { color: COLORS.cycle, width: 2, dash: "dot" }, marker: { size: 4, symbol: "x" }, name: "stable cycle ends (homoclinic loop)" });
   if (t.codim2.length) traces.push({ type: "scatter", mode: "markers+text", x: t.codim2.map((c) => c.p1), y: t.codim2.map((c) => c.p2), text: t.codim2.map((c) => c.kind),
     textposition: "top right", marker: { size: 10, color: COLORS.ink, line: { color: "#fff", width: 1.5 } }, name: "codimension-2 points" });
   P().react(div, traces, baseLayout({ xaxis: { ...baseLayout().xaxis, title: { text: plain(sys, t.p1) } }, yaxis: { ...baseLayout().yaxis, title: { text: plain(sys, t.p2) } } }), plotConfig);

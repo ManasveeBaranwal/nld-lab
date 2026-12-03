@@ -44,7 +44,7 @@ def cycle_list(cycles) -> list[dict]:
 
 
 def two_param(res, lpc=None) -> dict:
-    out = {"p1": res.p1, "p2": res.p2, "curves": {}, "codim2": [], "lpc": None}
+    out = {"p1": res.p1, "p2": res.p2, "curves": {}, "codim2": [], "lpc": None, "cyc_end": None}
     for kind, name in (("H", "hopf"), ("LP", "fold"), ("BP", "branch")):
         c = res.curve(kind)
         if len(c["p1"]):
@@ -53,7 +53,12 @@ def two_param(res, lpc=None) -> dict:
     for c in res.codim2:
         out["codim2"].append({"kind": c.kind, "p1": _f(c.p1), "p2": _f(c.p2), "approx": bool(c.approx)})
     if isinstance(lpc, dict) and len(lpc.get("p1", [])):
-        out["lpc"] = {"p1": _list(lpc["p1"]), "p2": _list(lpc["p2"])}
+        # points where the stable cycle ends without a partner (edge) are a homoclinic loop, not a fold of cycles
+        edge = list(lpc.get("edge", [False] * len(lpc["p1"])))
+        for key, keep in (("lpc", False), ("cyc_end", True)):
+            idx = [i for i, e in enumerate(edge) if bool(e) == keep]
+            if idx:
+                out[key] = {"p1": [_f(lpc["p1"][i]) for i in idx], "p2": [_f(lpc["p2"][i]) for i in idx]}
     return out
 
 
