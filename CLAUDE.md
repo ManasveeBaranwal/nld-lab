@@ -23,7 +23,7 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
   `continuation.py` (1-param diagrams), `cycles.py` (planar return-map cycles, fold of cycles), `two_param.py`,
   `basins.py`, `critical.py`, `symbolic.py` (+ `_symbolic_worker.py` subprocess with timeout).
 - `nldlab/models/` — `sindy.py` (backend "auto"/"pysindy"/"nldlab"), `nets.py` (BifNet, BifNet plain, Euler map,
-  MLP map, Neural ODE with torchdiffeq `solver`, ESN). `nldlab/training/` trainer + BifNet anchors.
+  MLP map, Neural ODE with torchdiffeq `solver`; no ESN). `nldlab/training/` trainer + BifNet anchors.
 - `nldlab/compare/` — `scorecard.py` (metrics, THRESHOLDS, replicates verdict), learned-model analysis, plots.
 - `nldlab/jobs.py` — every long task is a subprocess job: `python -m nldlab.cli {train|analyse|system_analysis|firstlook|ai_look|crosscheck|autocheck|explore} config.json --job runs/jobs/<name>`;
   each job dir has config.json, status.json, log.txt, pid.txt. `runs/` holds projects, models, datasets, jobs, registry.sqlite.
@@ -126,7 +126,8 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
   subcritical Hopf rho=24.7368 = exact 470/19, td_check_2 5/5); (2) ground truth exact on bt_test & Bautin — DONE; (3) threshold sensitivity — on the Td_1e scorecard
   SINDy, Neural ODE, both BifNet-no-knowledge pass at 3/5/10%; Euler map and BifNet fail at 3% only (GH error ~4%);
   (4) seeds, (5) BifNet vs control, (6) balanced vs uniform — scripted in experiments.py, tested at tiny scale
-  (pipeline works), real runs pending on the user's GPU; (7) Kuptsov comparison — quick run (200 epochs) DONE 4 Dec, 34 min on GPU: runs/repro_kuptsov/20261204-1211/report_v2.md
+  (pipeline works), real runs pending on the user's GPU; (7) Kuptsov comparison — FULL run (1000 epochs) DONE 4 Dec, 2.5 h on GPU: runs/repro_kuptsov/20261204-1719/report.md
+  (0 of 6 replicate; |mult| 0.9916; 2.7 fixed points vs their 5; Bautin near (0,0) vs their (-0.27, 2.5)). Quick run (200 epochs), 34 min: runs/repro_kuptsov/20261204-1211/report_v2.md
   (AUTO-07p truth; 0 of 6 maps replicate; 5 fixed points and |mult| 0.9912 as in the paper; Bautin near (0,0), not theirs); scripted in repro_kuptsov.py,
   tested at tiny scale, real run pending. CPU here: ~100 s per epoch for their setting, so it must run on the GPU.
 
