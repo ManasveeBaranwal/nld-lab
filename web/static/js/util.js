@@ -17,14 +17,18 @@ async function handle(r) {
   const ct = r.headers.get("content-type") || "";
   return ct.includes("application/json") ? r.json() : r;
 }
+// every request that changes something carries this header: the server refuses those without it, so another
+// website open in the same browser cannot press NLD-Lab's buttons (see request_refusal in web/server.py)
+export const OWN = { "X-NLDLab": "1" };
+const JSONH = { "Content-Type": "application/json", ...OWN };
 export const api = {
   get: (u) => fetch(u).then(handle),
-  post: (u, body = {}) => fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(handle),
-  patch: (u, body = {}) => fetch(u, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(handle),
-  del: (u) => fetch(u, { method: "DELETE" }).then(handle),
-  form: (u, fd) => fetch(u, { method: "POST", body: fd }).then(handle),
+  post: (u, body = {}) => fetch(u, { method: "POST", headers: JSONH, body: JSON.stringify(body) }).then(handle),
+  patch: (u, body = {}) => fetch(u, { method: "PATCH", headers: JSONH, body: JSON.stringify(body) }).then(handle),
+  del: (u) => fetch(u, { method: "DELETE", headers: OWN }).then(handle),
+  form: (u, fd) => fetch(u, { method: "POST", headers: OWN, body: fd }).then(handle),
   async stream(u, body, onChunk, signal) {
-    const r = await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+    const r = await fetch(u, { method: "POST", headers: JSONH, body: JSON.stringify(body), signal });
     if (!r.ok) throw new Error(await r.text());
     const reader = r.body.getReader();
     const dec = new TextDecoder();

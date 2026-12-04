@@ -6,7 +6,7 @@ The user types an ODE system → NLD-Lab computes its exact/numerical bifurcatio
 reproduces the true bifurcations (not just its training error). Aim: a GitHub release and a paper.
 
 ## Machine and environment
-- Windows, RTX 4060 (8 GB), 32 GB RAM. Project folder: `E:\pc\nld nn builder` (no git repo yet).
+- Windows, RTX 4060 (8 GB), 32 GB RAM. Project folder: `E:\pc\nld nn builder` (git repo, branch main, no remote yet).
 - Python env: miniforge env `nldlab` at `%USERPROFILE%\miniforge3\envs\nldlab` (see `environment.yml`).
   Always run Python as `%USERPROFILE%\miniforge3\envs\nldlab\python.exe` (scripts set PATH for its DLLs).
 - Start the app: double-click `NLD-Lab.bat` (project root): starts the Ollama tray app if port 11434 does not answer,
@@ -84,6 +84,11 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
 - Sharing (Share page) is opt-in only; nothing is ever sent automatically. Never load others' pickles: torch `weights_only`,
   recompute analysis on import. Keep received contributions out of the repo.
 - Never save API keys to disk (session memory only). Never overwrite the user's `nldlab/share_config.json`.
+- Local-server guard (5 Dec, `server.request_refusal`): every request must have Host 127.0.0.1/localhost/::1 (stops
+  DNS rebinding); every POST/PATCH/DELETE needs the header `X-NLDLab: 1` and no foreign Origin. Pages send it via
+  `util.js` `api.*` / `OWN`; any new raw `fetch(..., {method: "POST"})` must add `headers: OWN`. Never add CORS
+  middleware. Stop checks the process command line (`_is_job_process`) before killing (Windows reuses PIDs).
+  Tests: `tests/test_security.py`.
 - Don't touch or close the user's other terminal windows without asking.
 - Ask before big rewrites; the user often wants to discuss first ("don't make anything until asked").
 - Explain results in plain words; the user is a researcher, not a web developer.
@@ -163,5 +168,6 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
    "Model location" setting points to `E:\Ollama\models` (it overrides the user env var `OLLAMA_MODELS=D:\Ollama\models`);
    the user had asked for D: — not moved yet.
 3. Re-run Compare on `Td_1e` to confirm the new LPC scoring.
-4. `git init` + first commit before larger changes; then README for GitHub.
+4. Git repo exists (main). Before publishing: README for the web app, CITATION.cff, third-party notices
+   (Plotly, KaTeX, Inter, JetBrains Mono, Material Symbols), author name/affiliation; then a GitHub remote.
 5. Maintainer email in `nldlab/share_config.json` is still unset (ask the user).

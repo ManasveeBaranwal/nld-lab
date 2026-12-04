@@ -1,5 +1,5 @@
 // Page 5 — Library: every trained model and dataset; search, bulk download, a model's trajectory against the truth.
-import { $, $$, api, baseLayout, bindMenu, COLORS, downloadBlob, emptyState, esc, icon, info, menuButton, num, pageHeader,
+import { OWN, $, $$, api, baseLayout, bindMenu, COLORS, downloadBlob, emptyState, esc, icon, info, menuButton, num, pageHeader,
   plotConfig, plotDownloads, toast } from "../util.js";
 import { ctx, kindName } from "../app.js";
 
@@ -71,7 +71,7 @@ function renderSelbar(main) {
   $("#sb-clear", box).onclick = () => { set.clear(); renderList(main); };
   $("#sb-dl", box).onclick = async () => {
     const body = F.tab === "models" ? { model_ids: [...sel], trajectories: $("#sb-traj", box).checked } : { dataset_ids: [...dsel] };
-    const r = await fetch("/api/library/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/library/download", { method: "POST", headers: { "Content-Type": "application/json", ...OWN }, body: JSON.stringify(body) });
     if (!r.ok) return toast("Download failed", "error");
     downloadBlob(await r.blob(), F.tab === "models" ? "nldlab_models.zip" : "nldlab_datasets.zip");
   };

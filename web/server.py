@@ -43,6 +43,49 @@ app = FastAPI(title="NLD-Lab", docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+CLIENT_HEADER = "x-nldlab"        # sent by NLD-Lab's own pages; another website cannot add it without CORS approval
+
+
+def _host_name(value: str) -> str:
+    """'localhost:8600' -> 'localhost', '[::1]:8600' -> '::1', 'http://x.org:80' -> 'x.org'."""
+    v = (value or "").strip().lower()
+    if "://" in v:
+        v = v.split("://", 1)[1]
+    v = v.split("/", 1)[0]
+    if v.startswith("["):
+        return v[1:].split("]", 1)[0]
+    return v.rsplit(":", 1)[0] if v.count(":") == 1 else v
+
+
+def request_refusal(method: str, headers) -> str | None:
+    """Why a request must be refused, or None. NLD-Lab only serves the browser on this computer:
+    - the Host must be this computer (stops DNS rebinding: a website that makes its own name point at 127.0.0.1);
+    - anything that changes something (not GET/HEAD/OPTIONS) must come from NLD-Lab's own page: no foreign Origin,
+      and the NLD-Lab header, which a page of another website cannot send (the browser would ask first, and the
+      server never allows it). This also covers plain HTML forms and uploads from other websites."""
+    if _host_name(headers.get("host", "")) not in LOCAL_HOSTS:
+        return "NLD-Lab only answers requests to 127.0.0.1 or localhost"
+    if method.upper() in ("GET", "HEAD", "OPTIONS"):
+        return None
+    origin = headers.get("origin")
+    if origin and origin != "null" and _host_name(origin) not in LOCAL_HOSTS:
+        return "requests from other websites are refused"
+    if origin == "null":
+        return "requests from other websites are refused"
+    if headers.get(CLIENT_HEADER) != "1":
+        return "requests that do not come from NLD-Lab's own page are refused"
+    return None
+
+
+@app.middleware("http")
+async def only_this_computer(request, call_next):
+    why = request_refusal(request.method, request.headers)
+    if why:
+        return JSONResponse({"detail": f"Refused: {why}."}, status_code=403)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def no_stale_pages(request, call_next):
     """The app's own pages and scripts are always re-checked, so an update shows without clearing the browser cache."""
@@ -205,6 +248,38 @@ def start_job(kind: str, cfg: dict, label: str = "", env: dict | None = None) ->
     return job
 
 
+_JOB_PROCESS: dict[tuple[int, str], bool | None] = {}
+
+
+def _command_line(pid: int) -> str | None:
+    """The command line of a running process; '' if there is no such process; None if it cannot be read."""
+    try:
+        if os.name == "nt":
+            r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                                f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+                               capture_output=True, text=True, timeout=20,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return r.stdout.strip() if r.returncode == 0 else None
+        f = Path(f"/proc/{int(pid)}/cmdline")
+        if f.exists():
+            return f.read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        r = subprocess.run(["ps", "-o", "args=", "-p", str(int(pid))], capture_output=True, text=True, timeout=10)
+        return r.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _is_job_process(pid: int, job: Path) -> bool | None:
+    """Is process pid this job's own process? Windows reuses process numbers, so a job that ended can share its
+    number with an unrelated program. True / False, or None if the command line cannot be read (then the
+    number is trusted, as before). Checked once per job and remembered."""
+    key = (int(pid), job.name)
+    if key not in _JOB_PROCESS:
+        line = _command_line(pid)
+        _JOB_PROCESS[key] = None if line is None else ("nldlab.cli" in line and job.name in line)
+    return _JOB_PROCESS[key]
+
+
 def job_row(job: Path) -> dict:
     stt = read_status(job) or {"state": "starting", "progress": 0.0, "step": "starting"}
     kind = next((k for k in ("system_analysis", "firstlook", "ai_look", "crosscheck", "autocheck", "explore", "analyse", "train",
@@ -213,7 +288,8 @@ def job_row(job: Path) -> dict:
     label = job.name[len(kind) + 17:] if len(job.name) > len(kind) + 16 else ""
     if stt.get("state") in ("running", "starting"):
         pid = job / "pid.txt"
-        if pid.exists() and not _alive(int(pid.read_text() or 0)) and time.time() - job.stat().st_mtime > 5:
+        p = int(pid.read_text() or 0) if pid.exists() else 0
+        if pid.exists() and time.time() - job.stat().st_mtime > 5 and (not _alive(p) or _is_job_process(p, job) is False):
             stt = {**stt, "state": "failed", "error": stt.get("error") or "The process stopped unexpectedly."}
     return {"id": job.name, "kind": kind, "label": label.lstrip("_-0123456789") or label, **stt}
 
@@ -274,6 +350,13 @@ def job_stop(job_id: str):
     if not pid.exists():
         fail("no such job", 404)
     p = int(pid.read_text() or 0)
+    if job_row(job).get("state") not in ("running", "starting"):
+        fail("This job is not running.", 409)
+    if not _alive(p) or _is_job_process(p, job) is False:      # ended; its number may now belong to another program
+        stt = read_status(job) or {}
+        stt.update({"state": "failed", "error": stt.get("error") or "The process stopped unexpectedly."})
+        (job / "status.json").write_text(json.dumps(stt, indent=1))
+        return _json({"ok": True, "note": "the job had already ended; nothing was stopped"})
     try:
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(p), "/T", "/F"], capture_output=True,

@@ -1,5 +1,5 @@
 // Projects: every system with its results; export, import, delete.
-import { $, $$, api, downloadUrl, emptyState, esc, icon, info, pageHeader, sectionTitle, toast, typeset } from "../util.js";
+import { OWN, $, $$, api, downloadUrl, emptyState, esc, icon, info, pageHeader, sectionTitle, toast, typeset } from "../util.js";
 import { ctx, refresh } from "../app.js";
 
 export function leave() {}
@@ -66,7 +66,7 @@ function renderImport(main) {
     const fd = new FormData(); fd.append("file", file);
     const pv = $("#imp-preview", box);
     pv.innerHTML = `<p class="hint">Reading…</p>`;
-    const r = await fetch("/api/projects/import/preview", { method: "POST", body: fd });
+    const r = await fetch("/api/projects/import/preview", { method: "POST", headers: OWN, body: fd });
     const d = await r.json();
     if (!r.ok) { pv.innerHTML = `<p class="text-status-coral text-body-sm">${esc(d.detail || "Cannot read this zip")}</p>`; return; }
     const m = d.manifest || {};
@@ -78,7 +78,7 @@ function renderImport(main) {
     typeset(pv);
     $("#imp-go", pv).onclick = async () => {
       const f2 = new FormData(); f2.append("file", file); f2.append("analyse", $("#imp-an", pv).checked ? "1" : "0");
-      const rr = await fetch("/api/projects/import", { method: "POST", body: f2 });
+      const rr = await fetch("/api/projects/import", { method: "POST", headers: OWN, body: f2 });
       const dd = await rr.json();
       if (!rr.ok) return toast(dd.detail || "Import failed", "error");
       toast(`Imported ${dd.name}`, "ok");
