@@ -126,7 +126,8 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
   subcritical Hopf rho=24.7368 = exact 470/19, td_check_2 5/5); (2) ground truth exact on bt_test & Bautin — DONE; (3) threshold sensitivity — on the Td_1e scorecard
   SINDy, Neural ODE, both BifNet-no-knowledge pass at 3/5/10%; Euler map and BifNet fail at 3% only (GH error ~4%);
   (4) seeds, (5) BifNet vs control, (6) balanced vs uniform — scripted in experiments.py, tested at tiny scale
-  (pipeline works), real runs pending on the user's GPU; (7) Kuptsov comparison — scripted in repro_kuptsov.py,
+  (pipeline works), real runs pending on the user's GPU; (7) Kuptsov comparison — quick run (200 epochs) DONE 4 Dec, 34 min on GPU: runs/repro_kuptsov/20261204-1211/report_v2.md
+  (AUTO-07p truth; 0 of 6 maps replicate; 5 fixed points and |mult| 0.9912 as in the paper; Bautin near (0,0), not theirs); scripted in repro_kuptsov.py,
   tested at tiny scale, real run pending. CPU here: ~100 s per epoch for their setting, so it must run on the GPU.
 
 
@@ -142,7 +143,8 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
    holds them; scored as `cyc_end_err_rel` / `cyc_end_found` (THRESHOLDS 0.05 / 0.9; a model's fold of cycles may
    match a true cycle end and vice versa); `apply_to_curves` drops cycle ends within 5% of AUTO's LPC curve;
    `crosscheck._compare_lpc` counts cycle ends only near the other tool's LPC curve (BT now 3/3 + 8/8 cycles).
-   Shown as "stable cycle ends (homoclinic loop)" in plots. td_check_2 scores unchanged (its ends lie on AUTO's LPC);
+   Shown as "stable cycle ends (homoclinic loop)" in plots. A cycle end is kept only if a saddle exists there (`cycles._has_saddle`; a homoclinic
+   loop needs one) and it is not at a Hopf point (4 Dec: vdp_bautin had 2 false ones at mu = 4.82). td_check_2 scores unchanged (its ends lie on AUTO's LPC);
    BT experiment re-scored: `runs/experiments/bogdanov_takens-20261203-2048/report_v2.md`.
    (AUTO-07p is built and verified: Bautin and BT give the exact answers; Td_1e 3/3 points + 14/14 cycles agree.)
 2. Ollama reinstalled and working; assistant uses `qwen3.5:9b` (12–26 s per answer). The Ollama app's own

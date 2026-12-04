@@ -465,11 +465,24 @@ def cycle_fold_curve(
                 outer = max(found[k], key=lambda cy: cy.r)
                 if outer.stable:
                     edge = _cycle_edge(system, p1, xs[k], xs[i + 1 if k == i else i], pd, outer.r, r_max, n_grid)
+                    # a stable cycle can only end without a partner at a homoclinic loop, which needs a saddle;
+                    # at a Hopf point it is the Hopf point, and with no saddle it is a numerical artefact
+                    if edge is not None and (np.any(np.abs(here - edge[0]) < 1e-3 * width1)
+                                             or not _has_saddle(system, dict(pd, **{p1: edge[0]}))):
+                        edge = None
                     if edge is not None:
                         add(edge[0], v, edge[1], edge=True)
                         if prev is None:
                             prev = (edge[0], edge[1], True)
     return {"p1": np.array(out_p1), "p2": np.array(out_p2), "r": np.array(out_r), "edge": np.array(out_edge, bool)}
+
+
+def _has_saddle(system, pv) -> bool:
+    """True if a saddle equilibrium exists in the region at these parameter values."""
+    try:
+        return any("saddle" in e.kind for e in find_equilibria(system, pv, n_starts=60))
+    except Exception:  # noqa: BLE001 - if equilibria cannot be found, keep the point
+        return True
 
 
 def _cycle_edge(system, param, p_in, p_out, base, r_ref, r_max=None, n_grid=50, tol=None):
