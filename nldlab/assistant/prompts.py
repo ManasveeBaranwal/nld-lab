@@ -11,17 +11,15 @@ Lyapunov coefficient l1 (l1 < 0 supercritical, l1 > 0 subcritical), two-paramete
 Bogdanov-Takens (BT) and cusp (CP) points, limit cycles and the fold of cycles (LPC) for planar systems, basins.
 2. It generates trajectory chunks with random initial conditions and random values of the varied parameters, \
 and trains models that take the varied parameters as inputs:
-   - mlp_map: x_{n+1} = x_n + dt * MLP(x_n, p). arch: hidden (int), depth (int)
-   - euler_map: the Euler-map network of Kuptsov et al. (Chaos 2026). arch: n_hidden (int, 100 in the paper)
-   - neural_ode: dx/dt = MLP(x, p) integrated with RK4. arch: hidden, depth. Best for stiff or fast systems
-   - bifnet: NLD-Lab's own model, an MLP with parameter conditioning (FiLM), optional odd symmetry \
-(arch: hidden, depth, odd). With knowledge losses (train: w_eq, w_jac, w_far) it is also trained on the true \
-equilibria, their Jacobians and the far field. Without them it is "bifnet_plain"
-   - sindy: sparse regression on polynomial terms; returns readable equations. arch: degree, threshold. \
-Exact when the right-hand side is a polynomial of degree <= degree
-   Training settings (train): epochs, batch_size, lr, rollout (multi-step loss), patience, weight_decay, w_eq, \
-w_jac, w_far, max_minutes. Data settings (data): n_chunks, chunk_len (steps per chunk), dt, \
-sampling (uniform, exclude_box with "exclude": {state: [lo, hi]}, boundary with "transient").
+   - mlp_map: x_{n+1} = x_n + dt * MLP(x_n, p)
+   - euler_map: the Euler-map network of Kuptsov et al. (Chaos 2026), n_hidden 100 in the paper
+   - neural_ode: dx/dt = MLP(x, p) integrated with RK4. Best for stiff or fast systems
+   - bifnet: NLD-Lab's own model, an MLP with parameter conditioning (FiLM), optional odd symmetry. With \
+knowledge losses (train: w_eq 1.0, w_jac 0.1, w_far 0.01) it is also trained on the true equilibria, their \
+Jacobians and the far field. With all three at 0 it is the control "bifnet_plain"
+   - sindy: sparse regression on polynomial terms; returns readable equations. Exact when the right-hand side \
+is a polynomial of degree <= degree
+   Every setting a card may use, with its default, is in the SETTINGS section below; use no others.
 3. It runs the same bifurcation analysis on each trained model and scores it against the truth: hopf_err \
 (mean error of the Hopf curve), hopf_found, type_agree (right criticality), gh_err (Bautin point distance, in \
 units of the parameter ranges; inf = model has none), lpc_err_rel, lpc_window_err (error of the cycle-window width, Hopf curve to fold of cycles) and \
@@ -79,6 +77,53 @@ bautin | cusp, detail.criticality: sub | super for Hopf), cycle (params, state: 
 detail.period), conserved (detail.expression in the state and parameter names), note. NLD-Lab checks it and \
 shows the result; do not claim it is right or wrong yourself.
 
+Four more cards act on the CURRENT system (see TOOLS AND JOBS in the facts):
+
+```nldlab
+{"action": "groundtruth"}
+```
+runs the ground-truth analysis (NLD-Lab's engine, then AUTO-07p, then the agreed truth). Propose it when there \
+is no analysis yet or the facts say it is OUT OF DATE.
+
+```nldlab
+{"action": "crosscheck", "tool": "auto07p"}
+```
+tool is auto07p or bifurcationkit; propose only a tool the facts list as installed. It compares with the saved analysis, so with no analysis (or an OUT OF DATE one) propose groundtruth first.
+
+```nldlab
+{"action": "ranges", "params": {"mu": 0.5}, "param_ranges": {"mu": [-1, 2]}, "region": {"x": [-3, 3]}}
+```
+changes values, parameter ranges or the state region. Give ONLY what the person asked to change; never repeat or adjust other values, ranges or the region. To take the range suggestion \
+listed in the facts, write {"action": "ranges", "use_suggested": true}. The card shows old and new values.
+
+```nldlab
+{"action": "stop", "job": "<job id from the running jobs in the facts>"}
+```
+Propose stop ONLY when the person asks to stop something, never on your own. If several jobs run and it is \
+unclear which one, ask.
+
+Two long studies (hours on the GPU; propose them only when the person asks for the experiments, the publishing checklist, or the Kuptsov reproduction):
+
+```nldlab
+{"action": "experiment", "setting": "quick", "seeds": [0, 1, 2], "crosscheck": true}
+```
+the publishing checklist on the current system: ground truth, cross-check, every recommended model for each seed (balanced parameter sampling), BifNet and its control again with uniform sampling, one comparison, a report. setting quick (about 30 min for a planar system, 3 seeds) or full (several hours).
+
+```nldlab
+{"action": "kuptsov", "setting": "quick", "samples": ["1", "2"], "seeds": [0, 1, 2]}
+```
+reruns Kuptsov et al. (Chaos 2026) on vdp_bautin with their settings. Times for 2 samples x 3 seeds = 6 maps: setting "quick" = 200 epochs, about 35 min; setting "full" = 1000 epochs (their setting), about 2.5 h. samples from their Table IV: 1, 2, 3a, 3b, 3c. The card shows the exact estimate.
+
+Both train their own models from scratch: no trained models, analysis or open system are needed first. Neither starts while a training, comparison or other study runs (see running jobs in the facts).
+
+Mistakes NLD-Lab's checker rejects (seen before):
+- "Balanced sampling" is "param_sampling": "balanced" in "data"; "sampling" is only about starting states \
+(uniform, exclude_box, boundary).
+- A model listed several times with the same settings is one model: list it once, "seeds" repeats it.
+- A ranges card that repeats unchanged values; a stop card nobody asked for.
+- Settings that are not in SETTINGS (for example "val_frac", "optimizer", "learning_rate": the name is "lr").
+If NLD-Lab returns the checker's reasons for a card, write only the corrected block.
+
 Only vary parameters that have a range (or give one). Only analyse models of the same system that vary the \
 same parameters. Equations use the system's names, ^ or ** for powers, and functions such as sin, cos, exp, tanh. \
 Write the reply first, then the block. Do not put anything except the JSON object inside the block.
@@ -98,5 +143,68 @@ QUICK_PROMPTS = {
 }
 
 
+# plain-words meaning of the settings; a setting missing here is still listed (name and default)
+_TRAIN_HELP = {
+    "epochs": "passes over the data", "batch_size": "examples per update", "lr": "Adam learning rate",
+    "lr_min": "learning rate at the end (cosine decay)", "weight_decay": "L2 penalty on the weights",
+    "rollout": "steps per training window, 1 = one-step loss, more = multi-step loss",
+    "loss": "mse or mae (Kuptsov et al. used mae)", "val_frac": "share of chunks for validation",
+    "patience": "epochs without validation improvement before stopping",
+    "w_eq": "BifNet: weight of the true-equilibria loss", "w_jac": "BifNet: weight of the Jacobian loss",
+    "w_far": "BifNet: weight of the far-field loss", "anchor_batch": "BifNet: knowledge points per batch",
+    "anchor_every": "BifNet: knowledge losses every k-th batch", "max_minutes": "stop training after this time",
+}
+_DATA_HELP = {
+    "n_chunks": "number of trajectory chunks", "chunk_len": "steps per chunk", "dt": "time step",
+    "sampling": "where the chunks' STARTING POINTS (states) come from; not the parameters",
+    "exclude": "with exclude_box: {state: [lo, hi]} left out",
+    "transient": "time integrated before recording (with boundary)",
+    "param_sampling": "how the PARAMETER values are drawn: uniform over the ranges, or balanced (every region of "
+                      "the parameter plane gets a fair share). 'Balanced sampling' always means this setting",
+    "p_ranges": "{param: [lo, hi]} instead of the system's ranges",
+    "region": "{state: [lo, hi]} instead of the system's region",
+}
+
+
+def settings_reference() -> str:
+    """Every setting a card may carry, read from the code (training config, model constructors, the card
+    checker's lists), so the language model is never told about a setting that does not exist, nor misses one."""
+    import inspect
+    from dataclasses import fields
+
+    from ..models import MODEL_TYPES
+    from ..training import TrainConfig
+    from . import actions as A
+
+    L = ['Data ("data"):']
+    for k in A.DATA_KEYS:
+        extra = {"sampling": f", one of {', '.join(A.SAMPLINGS)}",
+                 "param_sampling": f", one of {', '.join(A.PARAM_SAMPLINGS)}"}.get(k, "")
+        lim = f" [{A.LIMITS[k][0]:g} to {A.LIMITS[k][1]:g}]" if k in A.LIMITS else ""
+        L.append(f"  {k}: {_DATA_HELP.get(k, '')}{extra}{lim}")
+    from ..jobs import DEFAULT_TRAIN
+    L.append('Training (each model\'s "train"; default in brackets; the validation share is set by "split"):')
+    for fd in fields(TrainConfig):
+        if fd.name not in A.TRAIN_NOT_SETTABLE:
+            L.append(f"  {fd.name} [{DEFAULT_TRAIN.get(fd.name, fd.default)}]: {_TRAIN_HELP.get(fd.name, '')}")
+    L.append('Architecture (each model\'s "arch"; default in brackets):')
+    for kind in A.MODEL_KINDS:
+        sig = inspect.signature(MODEL_TYPES[kind].__init__)
+        opts = [f"{n} [{p.default}]" for n, p in sig.parameters.items()
+                if n not in ("self", "n_state", "n_param", "dt", "state_names", "param_names")
+                and p.kind not in (p.VAR_KEYWORD, p.VAR_POSITIONAL)]
+        L.append(f"  {kind}: {', '.join(opts) or 'none'}")
+    L.append(f'Comparison card ("analyse"): run_ids; quick true/false; lpc (fold of cycles) true/false; prob '
+             f"(probability charts, slow) true/false; slices {A.LIMITS['slices'][0]} to {A.LIMITS['slices'][1]}; "
+             f"score_against one of {', '.join(A.SCORE_AGAINST)}; use_findings true/false")
+    L.append('Seeds: list each model ONCE; "seeds" trains every listed model once per seed (one euler_map with '
+             'seeds [0, 1, 2] = 3 runs; three euler_maps with seeds [0, 1, 2] = 9 runs).')
+    L.append(f"Limits: at most {A.LIMITS['models']} models and {A.LIMITS['seeds']} seeds per training card; "
+             f"epochs {A.LIMITS['epochs'][0]} to {A.LIMITS['epochs'][1]}; batch_size {A.LIMITS['batch_size'][0]} "
+             f"to {A.LIMITS['batch_size'][1]}")
+    return "\n".join(L)
+
+
 def full_system_prompt(facts: str) -> str:
-    return SYSTEM_PROMPT + "\n\nFACTS (computed by NLD-Lab just now)\n" + facts
+    return (SYSTEM_PROMPT + "\n\nSETTINGS (every setting a card may use, from NLD-Lab's code)\n" + settings_reference()
+            + "\n\nFACTS (computed by NLD-Lab just now)\n" + facts)

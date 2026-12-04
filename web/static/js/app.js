@@ -114,8 +114,12 @@ export function jobRow(j, { stop = true } = {}) {
       title = `Training run${tag}`;
       sub = running ? esc(j.step || "starting") : j.state === "done" ? `Completed · ${(r.run_ids || []).length} model${(r.run_ids || []).length === 1 ? "" : "s"} saved to the Library` : esc(j.error || j.step || j.state);
     }
+  } else if (j.kind === "experiment" || j.kind === "kuptsov") {
+    title = `${j.kind === "experiment" ? "Experiments" : "Kuptsov reproduction"} <span class="text-on-surface-variant font-normal">· ${esc(j.label || "")}</span>`;
+    sub = running && live.epoch ? `${esc(String(j.step || "").split(":")[0])} · ${esc(kindName(String(live.model || "").replace(/_\d+$/, "")))} seed ${live.seed ?? 0} · model ${live.index} of ${live.total} · epoch ${live.epoch} / ${live.epochs}`
+      : j.state === "done" ? `Completed · report: ${esc(r.report || "")}` : esc(j.error || j.step || j.state);
   } else {
-    const name = { analyse: "Comparison", system_analysis: "Analysis", firstlook: "First look", ai_look: "AI reading" }[j.kind] || j.kind;
+    const name = { analyse: "Comparison", system_analysis: "Analysis", firstlook: "First look", ai_look: "AI reading", crosscheck: "BifurcationKit check", autocheck: "AUTO-07p check" }[j.kind] || j.kind;
     title = `${name} <span class="text-on-surface-variant font-normal">· ${esc(j.label || "")}</span>`;
     sub = esc(j.error || j.step || j.state);
   }

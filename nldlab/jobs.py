@@ -72,6 +72,34 @@ class Status:
         self.write()
 
 
+class SubStatus(Status):
+    """A step of a long study (experiments, Kuptsov): writes its own status.json and moves the study's job
+    (parent) from span[0] to span[1], so the Jobs list shows live progress of the whole study."""
+
+    def __init__(self, job_dir, kind: str, parent: Status | None = None, span=(0.0, 1.0), label: str = ""):
+        self.parent, self.span, self.label = parent, span, label
+        super().__init__(job_dir, kind)
+
+    def write(self):
+        super().write()
+        if self.parent is not None and self.data.get("state") == "running":
+            d, a, b = self.data, *self.span
+            self.parent.data["step"] = f"{self.label}: {d['step']}" if self.label else d["step"]
+            self.parent.data["progress"] = a + (b - a) * float(d.get("progress") or 0.0)
+            if d.get("live"):            # the training's live line (model, epoch, loss) for the Jobs list
+                self.parent.data["live"] = d["live"]
+            else:
+                self.parent.data.pop("live", None)
+            self.parent.write()
+
+
+def study_step(parent: Status | None, step: str, progress: float) -> None:
+    """Moves a study's job to a new step without printing it twice (the study logs it itself)."""
+    if parent is not None:
+        parent.data.update(step=step, progress=float(progress))
+        parent.write()
+
+
 def read_status(job_dir) -> dict | None:
     p = Path(job_dir) / "status.json"
     if not p.exists():
@@ -679,13 +707,29 @@ def run_autocheck(cfg: dict, root="runs", status: Status | None = None) -> dict:
     return _auto_and_truth(system, res, root, lambda msg: status.update(msg, None))
 
 
+def run_experiment(cfg: dict, root, st: Status) -> dict:
+    """The publishing checklist (experiments.py) on the given system, as a portal job."""
+    from . import experiments as E
+    out = E.run(cfg["system"]["name"], root, quick=cfg.get("setting") != "full", seeds=tuple(cfg.get("seeds", (0, 1, 2))),
+                crosscheck=cfg.get("crosscheck", True), tiny=cfg.get("setting") == "tiny", spec=cfg["system"], parent=st)
+    return {"report": str(Path(out) / "report.md"), "out": str(out)}
+
+
+def run_kuptsov(cfg: dict, root, st: Status) -> dict:
+    """The Kuptsov et al. (2026) reproduction (repro_kuptsov.py), as a portal job."""
+    from . import repro_kuptsov as K
+    out = K.run(root, epochs=int(cfg.get("epochs", 1000)), seeds=tuple(cfg.get("seeds", (0, 1, 2))),
+                samples=tuple(cfg.get("samples", ("1", "2"))), n_train=int(cfg.get("n_train", 100_000)), parent=st)
+    return {"report": str(Path(out) / "report.md"), "out": str(out)}
+
+
 def run_job(kind: str, cfg: dict, job_dir, root="runs") -> int:
     st = Status(job_dir, kind)
     (Path(job_dir) / "config.json").write_text(json.dumps(cfg, indent=1, default=str))
     try:
         fn = {"train": run_train, "analyse": run_analyse, "system_analysis": run_analyse_system,
               "firstlook": run_firstlook, "ai_look": run_ai_look, "crosscheck": run_crosscheck, "autocheck": run_autocheck,
-              "explore": run_explore}[kind]
+              "explore": run_explore, "experiment": run_experiment, "kuptsov": run_kuptsov}[kind]
         result = fn(cfg, root, st)
         st.update(None, None, **result)
         st.finish(True)

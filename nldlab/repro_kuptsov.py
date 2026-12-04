@@ -107,7 +107,8 @@ def map_checks(root, run_id, system, vary):
             "fp_wide": [f["x"] for f in fps_wide]}
 
 
-def run(root="runs", epochs=1000, seeds=(0, 1, 2), samples=("1", "2"), n_train=100_000, out=None) -> Path:
+def run(root="runs", epochs=1000, seeds=(0, 1, 2), samples=("1", "2"), n_train=100_000, out=None, parent=None) -> Path:
+    """parent: the portal job's Status, which then shows the progress of the whole run."""
     from . import jobs as J
     from .project import Project
     from .systems import get_system
@@ -119,6 +120,9 @@ def run(root="runs", epochs=1000, seeds=(0, 1, 2), samples=("1", "2"), n_train=1
     out = Path(out) if out else root / "repro_kuptsov" / stamp
     out.mkdir(parents=True, exist_ok=True)
     log = _log_to(out / "log.txt")
+    if parent is not None:
+        parent.update(None, None, out=str(out))
+    share = 0.92 / max(len(samples), 1)       # training share of the progress bar, per sample
     log(f"Reproducing Kuptsov et al. (2026) on {system.name}: samples {list(samples)}, seeds {list(seeds)}, "
         f"{epochs} epochs, {n_train} training chunks")
 
@@ -126,7 +130,7 @@ def run(root="runs", epochs=1000, seeds=(0, 1, 2), samples=("1", "2"), n_train=1
     proj.save_system(system)
     if not proj.load_analysis():
         log("Ground truth: running Analyse")
-        J.run_analyse_system({"system": system.to_dict()}, root, J.Status(out / "analysis", "analysis"))
+        J.run_analyse_system({"system": system.to_dict()}, root, J.SubStatus(out / "analysis", "analysis", parent, (0, 0.02), "Ground truth"))
 
     true_mod = float(np.max(np.abs(np.exp(0.01 * np.linalg.eigvals(
         system.jac(np.zeros(2), system.param_dict(PAPER["fp_params"])))))))
@@ -149,14 +153,16 @@ def run(root="runs", epochs=1000, seeds=(0, 1, 2), samples=("1", "2"), n_train=1
         cfg = {"system": system.to_dict(), "vary": vary, "split": split, "seeds": list(seeds), "data": data,
                "models": [{"name": "euler_map", "kind": "euler_map", "arch": {"n_hidden": 100}, "train": train}],
                "tag": f"kuptsov-{stamp}-s{key}"}
-        r = J.run_train(cfg, root, J.Status(out / f"train_{key}", f"train_{key}"))
+        i = list(samples).index(key)
+        r = J.run_train(cfg, root, J.SubStatus(out / f"train_{key}", f"train_{key}", parent,
+                                              (0.02 + i * share, 0.02 + (i + 1) * share), f"Sample {key}"))
         for seed, rid in zip(seeds, r["run_ids"]):
             results["runs"][rid] = {"sample": key, "seed": seed}
         log(f"  done in {(time.time() - t0) / 60:.1f} min: runs {r['run_ids']}")
 
     log(f"Comparing {len(results['runs'])} maps with the ground truth")
     J.run_analyse({"run_ids": list(results["runs"]), "quick": False, "lpc": True, "prob": False,
-                   "out": str(out / "compare")}, root, J.Status(out / "compare_status", "compare"))
+                   "out": str(out / "compare")}, root, J.SubStatus(out / "compare_status", "compare", parent, (0.94, 0.99), "Comparison"))
     sc = json.loads((out / "compare" / "scorecard.json").read_text())
     results["truth"] = {k: sc["truth"].get(k) for k in ("gh", "bt")}
     for name, m in sc["models"].items():

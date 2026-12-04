@@ -15,7 +15,8 @@ from pathlib import Path
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="nldlab", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("kind", choices=["train", "analyse", "system_analysis", "firstlook", "ai_look", "crosscheck", "autocheck", "explore"])
+    ap.add_argument("kind", choices=["train", "analyse", "system_analysis", "firstlook", "ai_look", "crosscheck", "autocheck", "explore",
+                                       "experiment", "kuptsov"])
     ap.add_argument("config", help="JSON config file")
     ap.add_argument("--job", help="job folder (default runs/jobs/<kind>_<time>)")
     ap.add_argument("--root", default="runs", help="registry folder")

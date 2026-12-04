@@ -235,8 +235,10 @@ async function send() {
   try {
     await api.stream("/api/chat", { message: text, page, id: reqId }, (chunk) => {
       raw += chunk;
-      const shown = raw.split("```nldlab")[0];
-      live.innerHTML = md(shown) + (raw.includes("```nldlab") ? `<p class="hint">preparing a card…</p>` : "");
+      const checking = raw.includes("\u2063");
+      const shown = raw.replace("\u2063", "").split("```nldlab")[0];
+      live.innerHTML = md(shown) + (checking ? `<p class="hint">NLD-Lab's check found a problem in the card; the assistant is correcting it…</p>`
+        : raw.includes("```nldlab") ? `<p class="hint">preparing a card…</p>` : "");
       box.scrollTop = box.scrollHeight;
     });
   } catch (e) { toast(e.message, "error"); }
@@ -246,7 +248,11 @@ async function send() {
 }
 
 // ------------------------------------------------------------------ action cards
-const CARD_TITLE = { train: ["model_training", "Training run"], analyse: ["compare_arrows", "Comparison"], finding: ["lightbulb", "Your finding"], system: ["functions", "System"] };
+const CARD_TITLE = { train: ["model_training", "Training run"], analyse: ["compare_arrows", "Comparison"], finding: ["lightbulb", "Your finding"], system: ["functions", "System"], invalid: ["error", "Card that could not be used"],
+  groundtruth: ["verified", "Ground-truth analysis"], crosscheck: ["fact_check", "Cross-check"], ranges: ["tune", "Change values and ranges"], stop: ["stop_circle", "Stop a job"],
+  experiment: ["science", "Experiments (publishing checklist)"], kuptsov: ["history_edu", "Kuptsov et al. reproduction"] };
+const TOOL_NAME = { auto07p: "AUTO-07p", bifurcationkit: "BifurcationKit" };
+const fmtVal = (v) => v == null ? "none" : Array.isArray(v) ? `[${v.map((x) => +(+x).toPrecision(5)).join(", ")}]` : `${+(+v).toPrecision(5)}`;
 
 function card(a, i, j) {
   const [ic, title] = CARD_TITLE[a.kind] || ["help", a.kind];
@@ -259,10 +265,29 @@ function card(a, i, j) {
       <label class="flex flex-col gap-0.5"><span class="label">Steps per chunk</span><input class="field !py-1" type="number" data-e="chunk_len" value="${d.chunk_len ?? 10}"></label>
       <label class="flex flex-col gap-0.5"><span class="label">Epochs</span><input class="field !py-1" type="number" data-e="epochs" value="${(p.models || [])[0]?.train?.epochs ?? 300}"></label>
       <label class="flex flex-col gap-0.5"><span class="label">Split (train/val/test %)</span><input class="field !py-1" data-e="split" value="${Math.round(sp.train * 100)}/${Math.round(sp.val * 100)}/${Math.round(sp.test * 100)}"></label></div>
+      <div class="text-label-sm text-on-surface-variant">Starts: ${esc(d.sampling || "uniform")} · parameters: ${esc(d.param_sampling || "uniform")}</div>
       <div class="text-label-sm text-on-surface-variant">Varies ${esc((p.vary || []).join(", "))} · models: ${(p.models || []).map((m) => esc(m.name || m.kind)).join(", ")} · seeds ${esc((p.seeds || [0]).join(", "))}</div>
       <label class="flex items-center gap-2 text-label-sm"><input type="checkbox" data-e="use_findings" checked> use my findings</label>`;
   } else if (a.kind === "analyse") {
-    body = `<div class="text-label-sm">Models ${esc((p.run_ids || []).join(", "))} · ${p.quick === false ? "full" : "quick"}${p.lpc ? " · fold of cycles" : ""}${p.prob ? " · probability" : ""}</div>`;
+    body = `<div class="text-label-sm">Models ${esc((p.run_ids || []).join(", "))} · ${p.quick === false ? "full" : "quick"}${p.lpc ? " · fold of cycles" : ""}${p.prob ? " · probability" : ""}${p.slices ? ` · ${esc(p.slices)} slices` : ""}${p.score_against && p.score_against !== "both" ? ` · replicates = ${p.score_against === "engine" ? "matches the engine" : "matches my findings"}` : ""}</div>`;
+  } else if (a.kind === "groundtruth") {
+    body = `<div class="text-label-sm">NLD-Lab's engine on the current system, then AUTO-07p, then the agreed ground truth (Analyse page).</div>`;
+  } else if (a.kind === "crosscheck") {
+    body = `<div class="text-label-sm">Runs ${esc(TOOL_NAME[p.tool] || p.tool || "?")} on the current system and compares it with NLD-Lab's analysis.</div>`;
+  } else if (a.kind === "ranges") {
+    const what = { value: "value", range: "range", region: "region" };
+    body = (a.changes || []).length ? `<table class="text-label-sm"><tbody>${a.changes.map((c) => `<tr><td class="pr-2"><span data-tex="${esc(c.tex || c.name)}"></span> ${what[c.what]}</td><td class="pr-1 text-on-surface-variant">${esc(fmtVal(c.old))}</td><td class="pr-1">→</td><td class="font-medium">${esc(fmtVal(c.new))}</td></tr>`).join("")}</tbody></table>` : "";
+  } else if (a.kind === "stop") {
+    const jb = p._job || {};
+    body = jb.id ? `<div class="text-label-sm">${esc(jb.kind || "")} · ${esc(jb.label || "")} · ${Math.round(100 * (jb.progress || 0))}% · ${esc(jb.step || "")}</div><div class="text-label-sm text-on-surface-variant">${esc(jb.id)}${jb.started ? " · started " + esc(jb.started.replace("T", " ")) : ""}</div>` : "";
+  } else if (a.kind === "experiment") {
+    body = `<div class="text-label-sm">${p.setting === "full" ? "Full" : "Quick"} settings · seeds ${esc((p.seeds || [0, 1, 2]).join(", "))} · cross-check ${p.crosscheck === false ? "off" : "on"}</div>
+      <div class="text-label-sm text-on-surface-variant">Ground truth, every recommended model per seed (balanced sampling), BifNet and its control with uniform sampling, one comparison, a report.</div>`;
+  } else if (a.kind === "kuptsov") {
+    body = `<div class="text-label-sm">${p.setting === "full" ? "Full: 1000 epochs (their setting)" : "Quick: 200 epochs"} · samples ${esc((p.samples || ["1", "2"]).join(", "))} · seeds ${esc((p.seeds || [0, 1, 2]).join(", "))}</div>
+      <div class="text-label-sm text-on-surface-variant">Euler map with their exact training settings, compared with their published numbers.</div>`;
+  } else if (a.kind === "invalid") {
+    body = `<div class="text-label-sm text-on-surface-variant">Ask the assistant to write it again, or set it up on the page itself.</div>`;
   } else if (a.kind === "finding") {
     const ch = p.check || {};
     body = `<div class="text-body-sm">${esc(p.text || p.kind)}</div>${ch.status ? `<div class="text-label-sm ${ch.status === "agrees" ? "text-status-sage" : ch.status === "disagrees" ? "text-status-coral" : "text-on-surface-variant"}">NLD-Lab: ${esc(ch.status)} · ${esc(ch.detail || "")}</div>` : ""}`;
@@ -271,10 +296,11 @@ function card(a, i, j) {
   }
   const errs = (a.errors || []).map((e) => `<div class="text-label-sm text-status-coral">${esc(e)}</div>`).join("");
   const notes = (a.notes || []).map((e) => `<div class="text-label-sm text-on-surface-variant">${esc(e)}</div>`).join("");
-  const label = { train: "Start training", analyse: "Start comparison", finding: "Save to my analysis", system: "Use this system" }[a.kind] || "Run";
+  const label = { train: "Start training", analyse: "Start comparison", finding: "Save to my analysis", system: "Use this system",
+    groundtruth: "Start analysis", crosscheck: "Start check", ranges: "Apply these changes", stop: "Stop this job", experiment: "Start experiments", kuptsov: "Start reproduction" }[a.kind] || "Run";
   return `<div class="rounded-xl border border-border-subtle bg-surface-card p-3 flex flex-col gap-2" data-card="${i}:${j}">
     <div class="flex items-center gap-1.5 text-title-md">${icon(ic, "text-[18px] text-primary")} ${title}</div>${body}${errs}${notes}
-    ${a.done ? `<div class="text-label-sm text-status-sage flex items-center gap-1">${icon("check_circle", "text-[15px]")} ${esc(a.done)}</div>`
+    ${a.kind === "invalid" ? "" : a.done ? `<div class="text-label-sm text-status-sage flex items-center gap-1">${icon("check_circle", "text-[15px]")} ${esc(a.done)}</div>`
       : `<div class="flex gap-2"><button class="btn-primary !py-1.5 !text-label-md" data-go ${a.errors?.length && a.kind !== "train" ? "disabled" : ""}>${label}</button>
         ${a.kind === "train" ? `<a class="btn-ghost !py-1.5 !text-label-md" href="#/train">Open Train page</a>` : ""}</div>`}</div>`;
 }
@@ -303,7 +329,7 @@ function bindCards(box) {
         toast(r.done, "ok");
         await load();
         const { refresh } = await import("./app.js");
-        refresh(a.kind === "system" || a.kind === "finding");
+        refresh(["system", "finding", "ranges"].includes(a.kind));
       } catch (e) { toast(e.message, "error"); go.disabled = false; }
     };
   });

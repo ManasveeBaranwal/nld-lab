@@ -106,13 +106,20 @@ def _fmt(m, sd, missing=0, pct=False):
 
 
 # ---------------------------------------------------------------------- the run
-def run(system_name: str, root="runs", quick=False, seeds=(0, 1, 2), crosscheck=True, out_dir=None, tiny=False) -> Path:
+def run(system_name: str, root="runs", quick=False, seeds=(0, 1, 2), crosscheck=True, out_dir=None, tiny=False,
+        spec: dict | None = None, parent=None) -> Path:
+    """spec: the system itself (else it is loaded by name); parent: the portal job's Status, which then shows
+    the progress of the whole study (steps: ground truth 0-5%, cross-check 5-10%, training 10-60-75%, comparison 75-99%)."""
     from . import jobs as J
     from .assistant.recommend import recommend
     from .project import Project, fingerprint
 
     root = Path(root)
-    system = load_system(root, system_name)
+    if spec is not None:
+        from .systems import ODESystem
+        system = ODESystem.from_dict(spec)
+    else:
+        system = load_system(root, system_name)
     vary = [p for p in system.params if p in system.param_ranges][:2]
     if not vary:
         raise SystemExit("The system has no parameter with a range: give one a range on the System page first.")
@@ -125,15 +132,18 @@ def run(system_name: str, root="runs", quick=False, seeds=(0, 1, 2), crosscheck=
     results: dict = {"system": system.to_dict(), "vary": vary, "seeds": list(seeds), "quick": quick, "setting": setting,
                      "started": stamp, "steps": {}}
 
-    def status(name):
-        return J.Status(out / name, name)
+    def status(name, span=(0.0, 1.0), label=""):
+        return J.SubStatus(out / name, name, parent, span, label)
+
+    if parent is not None:
+        parent.update(None, None, out=str(out))
 
     # 1. ground truth
     proj = Project(root, system.name)
     res = proj.load_analysis()
     if not res or res.get("fingerprint") != fingerprint(system):
         log("Ground truth: running Analyse (1-5 minutes)")
-        J.run_analyse_system({"system": system.to_dict()}, root, status("analysis"))
+        J.run_analyse_system({"system": system.to_dict()}, root, status("analysis", (0.0, 0.05), "Ground truth"))
     else:
         log("Ground truth: saved analysis is up to date")
 
@@ -146,7 +156,9 @@ def run(system_name: str, root="runs", quick=False, seeds=(0, 1, 2), crosscheck=
         else:
             log("Cross-check with BifurcationKit (the first run downloads Julia: 10-20 minutes)")
             try:
-                results["crosscheck"] = J.run_crosscheck({"system": system.to_dict()}, root, status("crosscheck"))
+                J.study_step(parent, "Cross-check with BifurcationKit", 0.05)
+                results["crosscheck"] = J.run_crosscheck({"system": system.to_dict()}, root,
+                                                         status("crosscheck", (0.05, 0.10), "Cross-check"))
                 log(f"Cross-check: {results['crosscheck']['agree']} of {results['crosscheck']['total']} points agree")
             except Exception as exc:  # noqa: BLE001 - report it, carry on with the rest
                 results["crosscheck"] = {"error": str(exc)}
@@ -180,6 +192,11 @@ def run(system_name: str, root="runs", quick=False, seeds=(0, 1, 2), crosscheck=
     split = {"train": 0.7, "val": 0.15, "test": 0.15}
     groups = [("balanced", specs), ("uniform", [s for s in specs if s["label"] in ("bifnet", "bifnet_plain")])]
     trained: dict[int, dict] = {}
+    n_all = sum(len(g) for _, g in groups) or 1
+    spans, a = {}, 0.10
+    for sampling, group in groups:       # training share of the progress bar in proportion to the models
+        spans[sampling] = (a, a + 0.65 * len(group) / n_all)
+        a = spans[sampling][1]
     for sampling, group in groups:
         if not group:
             continue
@@ -188,12 +205,12 @@ def run(system_name: str, root="runs", quick=False, seeds=(0, 1, 2), crosscheck=
         cfg = {"system": system.to_dict(), "vary": vary, "models": [{k: v for k, v in g.items() if k != "label"} for g in group], "seeds": list(seeds), "split": split,
                "data": {**data, "param_sampling": sampling}, "tag": f"exp-{stamp}-{sampling}"}
         try:
-            r = J.run_train(cfg, root, status(f"train_{sampling}"))
+            r = J.run_train(cfg, root, status(f"train_{sampling}", spans[sampling], f"Training ({sampling} sampling)"))
         except Exception as exc:  # noqa: BLE001
             if sampling == "balanced":       # no region map (e.g. one parameter): fall back to uniform
                 log(f"Balanced sampling failed ({exc}); training with uniform sampling instead")
                 cfg["data"]["param_sampling"] = "uniform"
-                r = J.run_train(cfg, root, status(f"train_{sampling}_fallback"))
+                r = J.run_train(cfg, root, status(f"train_{sampling}_fallback", spans[sampling], "Training (uniform sampling)"))
                 sampling = "uniform (balanced failed)"
             else:
                 raise
@@ -210,7 +227,7 @@ def run(system_name: str, root="runs", quick=False, seeds=(0, 1, 2), crosscheck=
     log(f"Comparing {len(trained)} models with the ground truth")
     t0 = time.time()
     J.run_analyse({"run_ids": list(trained), "quick": quick, "lpc": not tiny, "prob": False, "out": str(out / "compare")},
-                  root, status("compare"))
+                  root, status("compare", (0.75, 0.99), "Comparison"))
     sc = json.loads((out / "compare" / "scorecard.json").read_text())
     log(f"  done in {(time.time() - t0) / 60:.1f} min")
 

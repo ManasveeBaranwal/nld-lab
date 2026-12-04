@@ -44,6 +44,17 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
   Both outside tools share `crosscheck.compare(..., tool=)` (incl. `_compare_lpc` for the fold-of-cycles curve);
   the Analyse page shows NLD-Lab / BifurcationKit / AUTO-07p in a "Three tools side by side" table.
 - `nldlab/assistant/` — local LLM assistant (Ollama / Claude API / OpenAI-compatible), action cards, prompts.
+  Cards: train / analyse / system / finding, and (Phase 2, 4 Dec) groundtruth / crosscheck / ranges / stop, which
+  get jobs, installed tools, analysis status and the range suggestion from `server._action_ctx` and are checked
+  again at the click (`actions.py`: DATA_KEYS, ANALYSE_KEYS, TRAIN_NOT_SETTABLE, RANGES_KEYS). Phase 3: experiment /
+  kuptsov cards = job kinds `experiment`/`kuptsov` (`jobs.run_experiment/run_kuptsov`; `jobs.SubStatus` passes each
+  step's progress and live line to the study's job); refused while a GPU job runs; `server._unload_assistant_model`
+  frees the assistant's Ollama model from the GPU before the start. Phase 4: a card with a fixable error (not
+  `Action.blocked`, i.e. not "a job is running" etc.) goes back to the model once (`server._correct_once`,
+  marker U+2063 in the stream); the correction is used only if it passes and keeps `actions.IDENTITY`.
+  The prompt's SETTINGS list is generated from the code (`prompts.settings_reference()`); unusable ```nldlab blocks
+  become "invalid" cards with the reason. Plan for more cards: `docs/assistant_actions_plan.md` (Phases 1-4 done).
+  Guide to the whole program: `docs/how_nldlab_works.md`.
 - `nldlab/tex.py`, `nldlab/figdata.py` — LaTeX names/equations and JSON figure data for the web UI.
 - `web/server.py` — FastAPI API (all `/api/...`). `web/static/` — vanilla JS ES modules (`js/app.js`, `js/util.js`,
   `js/plots.js`, `js/lookview.js`, `js/assistant.js`, `js/pages/*.js`), Plotly, KaTeX, fonts all vendored (offline).

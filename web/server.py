@@ -207,7 +207,8 @@ def start_job(kind: str, cfg: dict, label: str = "", env: dict | None = None) ->
 
 def job_row(job: Path) -> dict:
     stt = read_status(job) or {"state": "starting", "progress": 0.0, "step": "starting"}
-    kind = next((k for k in ("system_analysis", "firstlook", "ai_look", "crosscheck", "autocheck", "explore", "analyse", "train") if job.name.startswith(k)),
+    kind = next((k for k in ("system_analysis", "firstlook", "ai_look", "crosscheck", "autocheck", "explore", "analyse", "train",
+                               "experiment", "kuptsov") if job.name.startswith(k)),
                 job.name.split("_")[0])
     label = job.name[len(kind) + 17:] if len(job.name) > len(kind) + 16 else ""
     if stt.get("state") in ("running", "starting"):
@@ -465,7 +466,11 @@ def system_use(body: dict = Body(...)):
 @app.post("/api/system/update")
 def system_update(body: dict = Body(...)):
     """Change values, ranges or region of the current system (e.g. 'Use the suggested ranges')."""
-    s = current_system()
+    set_current(_updated_system(current_system(), body))
+    return state()
+
+
+def _updated_system(s: ODESystem, body: dict) -> ODESystem:
     d = s.to_dict()
     if body.get("params"):
         d["params"] = {**d["params"], **{k: float(v) for k, v in body["params"].items() if k in d["params"]}}
@@ -475,13 +480,11 @@ def system_update(body: dict = Body(...)):
         for k in body.get("drop_ranges", []):
             d["param_ranges"].pop(k, None)
     if body.get("region"):
-        d["region"] = {k: [float(a), float(b)] for k, (a, b) in body["region"].items()}
+        d["region"] = {**(d.get("region") or {}), **{k: [float(a), float(b)] for k, (a, b) in body["region"].items()}}
     try:
-        new = ODESystem.from_dict(d)
+        return ODESystem.from_dict(d)
     except Exception as exc:  # noqa: BLE001
         fail(f"Not valid: {exc}")
-    set_current(new)
-    return state()
 
 
 @app.post("/api/system/signs")
@@ -820,11 +823,20 @@ def range_suggestion():
     from nldlab.figdata import analysis as figs
     from nldlab.project import Project
     s = current_system()
+    sug = _range_suggestion(s)
+    return _json({"suggestion": sug, "current": {p: list(map(float, r)) for p, r in s.param_ranges.items()}})
+
+
+def _range_suggestion(s: ODESystem) -> dict | None:
+    from nldlab import ranges as RG
+    from nldlab import truth as T
+    from nldlab.figdata import analysis as figs
+    from nldlab.project import Project
     res = Project(RUNS, s.name).load_analysis()
     if not res or res.get("partial") or res.get("fingerprint") != _fingerprint(s):
-        return _json({"suggestion": None})
+        return None
     sug = RG.suggest(s, figs(res), T.load(RUNS, s.name, res.get("fingerprint")))
-    return _json({"suggestion": sug if sug["ranges"] else None, "current": {p: list(map(float, r)) for p, r in s.param_ranges.items()}})
+    return sug if sug["ranges"] else None
 
 
 def _fingerprint(s) -> str:
@@ -1545,6 +1557,7 @@ def page_facts(s: ODESystem, page: str) -> str:
     if lk and not lk.get("error"):
         txt += "\n\nFIRST LOOK (computed; exact unless marked)\n" + facts_text("", lk)
     txt += _analysis_facts(s)
+    txt += _tools_facts(s)
     fl = F.load(RUNS, s.name)
     if fl:
         txt += "\n\nTHE USER'S OWN FINDINGS\n" + "\n".join(
@@ -1554,20 +1567,90 @@ def page_facts(s: ODESystem, page: str) -> str:
     return txt
 
 
+def _tools_installed() -> dict:
+    import importlib.util
+
+    from nldlab import auto07p
+    try:
+        auto = bool(auto07p.installed())
+    except Exception:  # noqa: BLE001
+        auto = False
+    return {"auto07p": auto, "bifurcationkit": importlib.util.find_spec("juliacall") is not None}
+
+
+def _unload_assistant_model() -> bool:
+    """Frees the GPU memory held by the assistant's own Ollama model (it reloads by itself at the next
+    question). Other Ollama models are left alone. True if the model was loaded and is now unloaded."""
+    cfg = llm_settings()
+    if cfg.get("backend", "ollama") != "ollama" or not cfg.get("model"):
+        return False
+    import urllib.request
+    url = (cfg.get("url") or "http://localhost:11434").rstrip("/")
+    try:
+        with urllib.request.urlopen(url + "/api/ps", timeout=3) as r:
+            loaded = [m.get("name") for m in json.loads(r.read()).get("models", [])]
+        if cfg["model"] not in loaded:
+            return False
+        req = urllib.request.Request(url + "/api/generate", data=json.dumps({"model": cfg["model"], "keep_alive": 0}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=30).read()
+        return True
+    except Exception:  # noqa: BLE001 - Ollama not running: nothing to free
+        return False
+
+
+def _action_ctx(s: ODESystem, suggestion: bool = True) -> dict:
+    """What the cards need to know: jobs, installed tools, the range suggestion."""
+    from nldlab.project import Project
+    ctx = {"jobs": list_jobs(limit=30), "installed": _tools_installed(),
+           "analysis": Project(RUNS, s.name).analysis_status(s)}
+    if suggestion:
+        try:
+            sug = _range_suggestion(s)
+        except Exception:  # noqa: BLE001
+            sug = None
+        ctx["suggestion"] = (sug or {}).get("ranges") or {}
+    return ctx
+
+
+def _tools_facts(s: ODESystem) -> str:
+    inst = _tools_installed()
+    running = [j for j in list_jobs(limit=30) if j.get("state") in ("running", "starting")]
+    lines = ["\n\nTOOLS AND JOBS (for groundtruth / crosscheck / ranges / stop cards)",
+             "- AUTO-07p: " + ("installed" if inst["auto07p"] else "NOT installed"),
+             "- BifurcationKit: " + ("installed" if inst["bifurcationkit"] else "NOT installed")]
+    try:
+        sug = _range_suggestion(s)
+    except Exception:  # noqa: BLE001
+        sug = None
+    lines.append("- range suggestion: " + (", ".join(f"{p} [{a:.4g}, {b:.4g}]" for p, (a, b) in sug["ranges"].items())
+                                           if sug else "none"))
+    lines.append("- running jobs: " + ("; ".join(f"{j['id']} ({j['kind']}, {j.get('step') or ''}, "
+                                                  f"{round(100 * float(j.get('progress') or 0))}%)" for j in running)
+                                       if running else "none"))
+    return "\n".join(lines)
+
+
 def _validated_actions(text: str, s: ODESystem) -> list[dict]:
     from nldlab.assistant import parse_actions, validate
     out = []
+    ctx = None
     for p in parse_actions(text):
         try:
-            a, extra = validate(p, s, registry())
+            if ctx is None and p.get("action") in ("groundtruth", "crosscheck", "ranges", "stop"):
+                ctx = _action_ctx(s)
+            a, extra = validate(p, s, registry(), ctx)
             item = {"kind": a.kind, "payload": a.payload if a.kind == "finding" else p, "errors": a.errors,
-                    "notes": a.notes, "done": None}
+                    "notes": a.notes, "blocked": a.blocked, "done": None}
+            if a.changes:
+                item["changes"] = [dict(c, tex=T.name(c["name"])) for c in a.changes]
             if a.kind == "system" and extra is not None:
                 item["equations_tex"] = T.equations(extra)
             out.append(item)
         except Exception as exc:  # noqa: BLE001
             out.append({"kind": p.get("action"), "payload": p, "errors": [str(exc)], "notes": [], "done": None})
-    return out
+    from nldlab.assistant.actions import dedupe
+    return dedupe(out)
 
 
 @app.get("/api/chat")
@@ -1584,6 +1667,7 @@ def chat_clear():
 
 
 CHAT_STOP: set[str] = set()
+CHECKING = "\u2063"        # invisible marker in the stream: a rejected card is being corrected
 
 
 @app.post("/api/chat/stop")
@@ -1613,6 +1697,7 @@ def chat_send(body: dict = Body(...)):
 
     def gen():
         parts = []
+        backend, system_prompt = None, ""
         try:
             backend = make_backend(cfg)
             system_prompt = full_system_prompt(page_facts(s, page))
@@ -1638,12 +1723,37 @@ def chat_send(body: dict = Body(...)):
             parts.append(msg)
             yield msg
         raw = "".join(parts)
+        actions = _validated_actions(raw, s)
+        saved_raw = raw
+        from nldlab.assistant.actions import correction_request
+        if backend is not None and not LLM_STATE["error"] and not (rid and rid in CHAT_STOP)                 and correction_request(actions):
+            yield CHECKING                     # the page shows "correcting the card" while the model rewrites it
+            actions, saved_raw = _correct_once(backend, history, system_prompt, raw, actions, s)
         c = load_chat(s.name)
-        c.append({"role": "assistant", "content": strip_actions(raw), "raw": raw, "at": time.strftime("%H:%M"),
-                  "actions": _validated_actions(raw, s), "error": bool(LLM_STATE["error"])})
+        c.append({"role": "assistant", "content": strip_actions(raw), "raw": saved_raw, "at": time.strftime("%H:%M"),
+                  "actions": actions, "error": bool(LLM_STATE["error"])})
         save_chat(s.name, c)
     return StreamingResponse(gen(), media_type="text/plain; charset=utf-8",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def _correct_once(backend, history, system_prompt, raw, actions, s):
+    """Phase 4: if a card failed the check for a reason a rewrite can fix, the reasons go back to the model once;
+    corrected cards that pass replace the failed ones. Nothing starts: the person still clicks. The model's
+    history ('raw') keeps its first answer plus the corrected blocks."""
+    from nldlab.assistant.actions import BLOCK, apply_corrections, correction_request
+    req = correction_request(actions)
+    if not req:
+        return actions, raw
+    try:
+        reply = backend.complete(history + [{"role": "assistant", "content": raw}, {"role": "user", "content": req}],
+                                 system=system_prompt)
+        fixed = _validated_actions(reply, s)
+        blocks = "\n".join(m.group(0) for m in BLOCK.finditer(reply))
+        return apply_corrections(actions, fixed), raw + (f"\n\n(NLD-Lab's check: corrected card)\n{blocks}" if blocks else "")
+    except Exception as exc:  # noqa: BLE001 - the first answer stays as it was
+        return [dict(a, notes=list(a.get("notes") or []) + [f"automatic correction failed: {exc}"])
+                if a.get("errors") else a for a in actions], raw
 
 
 @app.post("/api/chat/action")
@@ -1669,8 +1779,13 @@ def chat_action(body: dict = Body(...)):
             cfg["findings"] = [f for f in F.load(RUNS, s.name) if f.get("use_train")]
         done = "Started training: " + start_job("train", cfg, label=s.name).name
     elif kind == "analyse":
-        cfg = {k: payload[k] for k in ("run_ids", "quick", "lpc", "prob") if k in payload}
-        cfg["findings"] = [f for f in F.load(RUNS, s.name) if f.get("use_test")]
+        from nldlab.assistant.actions import analyse_config
+        a, _ = validate({**payload, "action": "analyse"}, s, registry())
+        if not a.ok:
+            fail("; ".join(a.errors))
+        cfg = analyse_config(payload)
+        if payload.get("use_findings", True):
+            cfg["findings"] = [f for f in F.load(RUNS, s.name) if f.get("use_test")]
         done = "Started comparison: " + start_job("analyse", cfg, label=s.name).name
     elif kind == "finding":
         f = F.clean(payload)
@@ -1684,6 +1799,46 @@ def chat_action(body: dict = Body(...)):
             fail("; ".join(a.errors) or "not a valid system")
         set_current(new)
         done = f"Now using {new.name}."
+    elif kind in ("experiment", "kuptsov"):
+        p = {**payload, "action": kind}
+        a, _ = validate(p, s, registry(), _action_ctx(s, suggestion=False))
+        if not a.ok:
+            fail("; ".join(a.errors))
+        freed = _unload_assistant_model()           # first, so the training finds the GPU memory free
+        if kind == "experiment":
+            cfg = {"system": s.to_dict(), "setting": p.get("setting", "quick"), "seeds": p.get("seeds", [0, 1, 2]),
+                   "crosscheck": p.get("crosscheck", True)}
+            job = start_job("experiment", cfg, label=s.name)
+        else:
+            from nldlab.assistant.actions import KUPTSOV_EPOCHS
+            cfg = {"epochs": KUPTSOV_EPOCHS[p.get("setting", "quick")], "seeds": p.get("seeds", [0, 1, 2]),
+                   "samples": p.get("samples", ["1", "2"])}
+            job = start_job("kuptsov", cfg, label="vdp_bautin")
+        done = (f"Started {'the experiments' if kind == 'experiment' else 'the Kuptsov reproduction'}: {job.name}. "
+                f"Follow it in the Jobs list; the report appears when it finishes."
+                + (" The assistant's model was unloaded from the GPU to make room; it reloads when you ask "
+                   "something (asking during the run takes GPU memory from the training)." if freed else ""))
+    elif kind in ("groundtruth", "crosscheck", "ranges", "stop"):
+        # checked again now: jobs, tools and the system may have changed since the card was written
+        p = {**{k: v for k, v in payload.items() if not k.startswith("_")}, "action": kind}
+        a, _ = validate(p, s, registry(), _action_ctx(s, suggestion=kind == "ranges"))   # fills p["_update"], p["job"]
+        if not a.ok:
+            fail("; ".join(a.errors))
+        if kind == "groundtruth":
+            done = "Started the ground-truth analysis: " + start_job("system_analysis", {"system": s.to_dict()}, label=s.name).name
+        elif kind == "crosscheck":
+            tool = p["tool"]
+            done = (f"Started the {'AUTO-07p' if tool == 'auto07p' else 'BifurcationKit'} check: "
+                    + start_job("autocheck" if tool == "auto07p" else "crosscheck", {"system": s.to_dict()}, label=s.name).name)
+        elif kind == "ranges":
+            upd = p["_update"]
+            set_current(_updated_system(s, {"params": upd["params"], "param_ranges": upd["param_ranges"],
+                                            "region": upd["region"]}))
+            done = f"Applied the {len(a.changes)} change{'s' if len(a.changes) > 1 else ''} shown above."
+            item["changes"] = [dict(c, tex=T.name(c["name"])) for c in a.changes]
+        else:
+            job_stop(p["job"])
+            done = f"Stopped {p['job']}."
     else:
         fail("unknown card")
     item["done"] = done
