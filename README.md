@@ -4,7 +4,7 @@ A local workbench for testing whether neural networks learn the **bifurcation st
 
 You write an ODE system as text. NLD-Lab computes its ground truth (equilibria, stability, bifurcation curves, codimension-2 points, limit cycles, basins), trains neural-network models on data from the system, then runs the same analysis on each trained model and scores how closely it matches.
 
-> Status: **v0.1 in progress.** Phases 0–5 are done and tested: the analysis engine, training-data generation, five model families, the trainer, a local model registry, the analysis and scoring of trained models, a browser interface with downloads, and an assistant (rule-based recommender plus an optional language model, local or API). The BifNet study comes next (see the roadmap below).
+> Status: **v0.1, release in preparation.** Done and tested: the analysis engine; an independent ground truth from **AUTO-07p**, cross-checked against **BifurcationKit.jl** and NLD-Lab's own engine (three tools side by side); training-data generation; five model families; the trainer; a local model registry; the analysis and scoring of trained models; a local **web portal** with downloads; an assistant (rule-based recommender plus an optional language model, local or API) that proposes runs as one-click cards; a one-command publishing checklist; and a reproduction of Kuptsov et al. (2026). The full GPU experiment runs for the BifNet study come next (see the roadmap).
 
 ## What works now
 
@@ -21,6 +21,8 @@ You write an ODE system as text. NLD-Lab computes its ground truth (equilibria, 
 | Models | Paper 1's Euler map, MLP map, Neural ODE, SINDy (returns equations), and BifNet; one interface for all |
 | Training | GPU trainer with multi-step loss, early stopping and BifNet's knowledge losses; every run stored in a local SQLite registry |
 | Scoring | Each trained model analysed with the same engine and scored against the truth (Hopf/fold curves, criticality, Bautin point, fold of cycles, stability, spurious fixed points) |
+| Ground truth | AUTO-07p (Fortran) is the reference; NLD-Lab's engine and BifurcationKit.jl are cross-checked against it and shown three tools side by side |
+| Reproductions | A one-command publishing checklist (`nldlab.experiments`) and a reproduction of Kuptsov et al. (2026) (`nldlab.repro_kuptsov`) |
 | Interface | Local browser app: write or pick a system, see its analysis, get model recommendations with reasons, train in the background, compare scorecards |
 | Downloads | Every figure as PNG, PDF or SVG with its data as CSV; datasets (.npz or CSV); trained models with settings and learning curves; whole analysis folders |
 | Assistant | Optional language model (Ollama on your GPU, the Claude API, or LM Studio) that reads the computed results, explains them, and proposes training runs, analyses or new systems that you start with one click |
@@ -33,7 +35,7 @@ The test suite checks every method against exact or published results: Hopf at B
 Open **Miniforge Prompt** or PowerShell and run:
 
 ```powershell
-cd "E:\pc\nld nn builder"
+cd nld-lab
 conda env create -f environment.yml
 conda activate nldlab
 pip install -e ".[dev]"
@@ -43,7 +45,7 @@ python scripts/check_env.py
 
 All tests should pass (about a minute). `check_env.py` prints the installed versions.
 
-### Install PyTorch with CUDA (needed from Phase 2)
+### Install PyTorch with CUDA
 
 PyTorch is installed separately so you get the build that uses your GPU.
 
@@ -56,6 +58,15 @@ python scripts\check_env.py
 ```
 
 `check_env.py` should report `CUDA available` with your GPU's name. If it says CUDA is not available, run `pip uninstall torch` and install again with the command above. Current PyTorch needs Python 3.11 or newer; the `nldlab` environment uses 3.11. If the command above stops working in future, take the current one from the selector at <https://pytorch.org/get-started/locally/> (Stable · Windows · Pip · Python · newest CUDA).
+
+### Optional: the cross-check tools
+
+NLD-Lab's ground truth uses **AUTO-07p**, and it can take a second opinion from **BifurcationKit.jl**. Both are optional one-time installs — the portal works without them, using NLD-Lab's own engine — and are currently set up for Windows:
+
+```powershell
+scripts\install_auto07p.bat          # builds AUTO-07p (Fortran) into tools\auto-07p
+scripts\install_bifurcationkit.bat   # installs Julia + BifurcationKit via juliacall
+```
 
 ## Quick start
 
@@ -104,7 +115,7 @@ This recomputes, from the equations alone, the reference figures that Kuptsov et
 
 **Note on "escaping" trajectories.** For model (3), the x⁴ damping term makes the system stiff near |x| = 10 (eigenvalues around −500). A fixed-step integrator with too large a step blows up there, and the trajectory looks as if it escaped to infinity. With a stable step (NLD-Lab picks one automatically, see `suggest_dt`) or an implicit solver, these trajectories stay bounded. Escape fractions reported for this region should be checked against the step size used.
 
-## Train models (Phase 2)
+## Train models
 
 Double-click `scripts\run_phase2_check.bat` for a quick check (all tests, then a few epochs of every model on the GPU), or run:
 
@@ -137,9 +148,9 @@ result = train(model, data, TrainConfig(epochs=300))
 print(result.summary())
 ```
 
-**Stability of a learned map.** A discrete map approximates the exact time-dt flow, so its fixed points are where g = 0 and its stability comes from the map multipliers eig(I + dt·∂g/∂u) (stable inside the unit circle). Reading eig(∂g/∂u) as if g were the ODE's vector field shifts the Hopf point by about dt·ω² (≈ 0.26 in λ for these oscillators). BifNet's Jacobian target is therefore (e^{dt·J} − I)/dt, and Phase 3 analyses maps as maps.
+**Stability of a learned map.** A discrete map approximates the exact time-dt flow, so its fixed points are where g = 0 and its stability comes from the map multipliers eig(I + dt·∂g/∂u) (stable inside the unit circle). Reading eig(∂g/∂u) as if g were the ODE's vector field shifts the Hopf point by about dt·ω² (≈ 0.26 in λ for these oscillators). BifNet's Jacobian target is therefore (e^{dt·J} − I)/dt, and NLD-Lab analyses maps as maps.
 
-## Analyse trained models (Phase 3)
+## Analyse trained models
 
 Every analysis written for the true equations runs unchanged on a trained model, and the results are scored against the truth:
 
@@ -168,19 +179,23 @@ How a trained model is analysed (`nldlab.compare.LearnedSystem`):
 
 Two exact references calibrate the scorecard: a model whose g is the true vector field replicates the system with zero error, while the exact Euler map u + dt·f fails, because its whole bifurcation set moves by −dt·ω₀² ≈ −0.26 in λ.
 
-## Browser interface (Phase 4)
+## The web portal
 
-Double-click `scripts\run_app.bat` (first time: it installs Streamlit). Your browser opens at http://localhost:8501. Keep the black window open while you work; close it to stop. From a terminal: `streamlit run app/Home.py`.
+Double-click **`NLD-Lab.bat`** in the project root. It starts the local Ollama app if it is not already answering, stops any previous server, then serves the portal at http://127.0.0.1:8600 and opens it in your browser. Keep the window open while you work; closing it stops NLD-Lab (Ollama keeps running). From a terminal: `python -m web.server` (env vars `NLDLAB_PORT`, `NLDLAB_RUNS`, `NLDLAB_OPEN`).
+
+The portal serves only your own browser on this computer and refuses requests from other web pages or other host names (see [Security](#security)).
 
 | Page | What it does |
 | --- | --- |
-| 1 · System | Pick a library system, a saved one, or write a new one (states, equations, parameters, ranges). Shows the equations, the symbolic summary and the equilibria |
-| 2 · Analysis | One-parameter bifurcation diagram (with limit cycles), two-parameter plane (with fold of cycles), basins of attraction |
-| 3 · Train | Choose which parameters the models learn, the data (amount, step, sampling strategy) and the models. The recommender ranks the model families for this system and says why; every setting can be changed. Training runs in the background on the GPU |
-| 4 · Results | All trained models, learning curves; start an analysis of selected models against the truth; scorecards and comparison figures |
-| 5 · Library | Stored datasets and models, SINDy's discovered equations; download datasets and models |
-| 6 · Assistant | Chat with a language model about this system and its results; it proposes experiments as cards you can start |
-| 7 · Share | Optionally send chosen experiments to the maintainer for the community dataset (see below) |
+| System | Pick a library system, a saved one, or write a new one (states, equations, parameters, ranges). Shows the typeset equations, the symbolic summary and the equilibria |
+| Analyse | Ground truth: one-parameter diagram (with limit cycles), two-parameter plane (with fold of cycles), basins, and a "three tools side by side" table (NLD-Lab / BifurcationKit / AUTO-07p). Suggests tighter ranges when part of a range has no equilibrium |
+| Train | Choose which parameters the models learn, the data (amount, step, sampling) and the models. The recommender ranks the model families and says why; every setting can be changed. Training runs in the background on the GPU |
+| Compare | Start an analysis of selected models against the truth; scorecards and comparison figures, with the models scored in parallel |
+| Library | Stored datasets and models, SINDy's discovered equations; downloads |
+| Projects | Every system you have worked on, with its results; export and import whole projects |
+| Share | Optionally send chosen experiments to the maintainer for the community dataset (see below) |
+
+A collapsible **assistant panel** sits on the right of every page (see [Assistant](#assistant)). The earlier Streamlit interface (`app/`) is kept only for reference.
 
 ### Downloads
 
@@ -188,19 +203,19 @@ Double-click `scripts\run_app.bat` (first time: it installs Streamlit). Your bro
 - **Library page:** each dataset as a zip (`.npz` arrays + metadata + README) or as one CSV (`chunk, step, t, parameters, states`); each model as a zip (`model.pt`, learning curves, architecture, training settings, metrics, the system definition, SINDy's equations, a README on loading it); several models in one zip with a summary table.
 - **Results page:** an analysis as a zip (comparison figure in PNG and PDF, scorecard as JSON, CSV and text, settings, log), or all the models it analysed.
 
-Jobs run as separate processes (`python -m nldlab.cli train|analyse config.json --job DIR`), so you can close the browser tab while they run; each job folder in `runs/jobs/` holds its configuration, log, status and outputs. Saved systems are JSON files in `runs/systems/`.
+Every long task runs as a separate process (`python -m nldlab.cli {train|analyse|system_analysis|crosscheck|autocheck|experiment|kuptsov|…} config.json --job DIR`), so you can close the browser tab while it runs; each job folder in `runs/jobs/` holds its configuration, log, status and outputs. Systems, datasets, models and results all live under `runs/`.
 
 The recommender (`nldlab.assistant.recommend`) reads the equations: polynomial right-hand sides favour SINDy (the library contains the exact equations), odd symmetry turns on BifNet's symmetric mode, stiff or fast dynamics favour the Neural ODE with substeps, three or more states add multi-step training. It is rule-based and explains each rule it applies.
 
-## Assistant (Phase 5)
+## Assistant
 
-The **6 · Assistant** page connects a language model to the platform. Before each answer it is given the facts NLD-Lab computed: the system and its exact analysis, the equilibria, the rule-based recommendations, any diagrams you computed on the Analysis page, every trained model of the system with its metrics, the latest scorecards and the pass thresholds. It is told to use only those numbers. When useful it proposes one next step: a training run, an analysis, or a new system. NLD-Lab checks the proposal (parameters exist and have ranges, model kinds and settings are valid, sizes are sensible, models belong to one system), shows it as a card with an estimated training time, and starts nothing until you click.
+The **assistant panel** connects a language model to the platform. Before each answer it is given the facts NLD-Lab computed: the system and its exact analysis, the equilibria, the rule-based recommendations, any diagrams you computed, every trained model of the system with its metrics, the latest scorecards, the pass thresholds, and which cross-check tools and jobs are available. It is told to use only those numbers. When useful it proposes one next step as a card you start with a click — a training run, a comparison, a new system, a recorded finding, running the ground truth or a cross-check (AUTO-07p / BifurcationKit), changing the ranges, stopping a job, or a whole publishing or Kuptsov study. NLD-Lab checks every proposal (parameters exist and have ranges, settings and sizes are valid, models belong to one system) and starts nothing until you click; when a card's settings are off, the reasons go back to the model once so it can correct them. Every setting a card may use is generated from the code, so the model is never told about a setting that does not exist.
 
 Choose the model in *Assistant settings*:
 
 | Option | Setup | Notes |
 | --- | --- | --- |
-| Ollama (local, free, private) | Install from [ollama.com](https://ollama.com), then in a terminal `ollama pull qwen3:8b` | About 5 GB of GPU memory; use `qwen3:4b` if you train at the same time. Nothing leaves your computer |
+| Ollama (local, free, private) | Install from [ollama.com](https://ollama.com), then in a terminal `ollama pull qwen3.5:9b` | About 7 GB of GPU memory; use a smaller model if you train at the same time (a long study unloads it automatically). Nothing leaves your computer |
 | Claude API | An API key from the Claude Console; paste it in the settings (kept for the session only) or set `ANTHROPIC_API_KEY` | Best quality for explanations and paper drafts; the facts (system, metrics) are sent to the API |
 | OpenAI-compatible server | LM Studio, llama.cpp server, vLLM...; give its address (LM Studio: `http://localhost:1234/v1`) | Any local model these servers run |
 
@@ -211,7 +226,7 @@ From Python:
 ```python
 from nldlab import get_system
 from nldlab.assistant import build_context, full_system_prompt, make_backend
-llm = make_backend({"backend": "ollama", "model": "qwen3:8b"})
+llm = make_backend({"backend": "ollama", "model": "qwen3.5:9b"})
 facts = build_context(get_system("vdp_bautin"))
 print(llm.complete([{"role": "user", "content": "Where is the Bautin point?"}], system=full_system_prompt(facts)))
 ```
@@ -245,38 +260,46 @@ Model files are always opened in PyTorch's safe mode (`weights_only=True`), whic
 
 ```
 nldlab/
-  systems/     parser, ODESystem class, benchmark library
-  analysis/    equilibria, symbolic, continuation, lyapunov, two_param, cycles, basins
-  data/        trajectory-chunk generation and sampling strategies
-  models/      euler_map, mlp_map, neural_ode, bifnet, sindy
-  training/    trainer, BifNet knowledge anchors
-  compare/     trained models as analysable systems, replication scorecard, comparison plots
-  assistant/   rule-based recommender; language-model backends, facts, prompts and validated proposals
-  export.py    figures, CSV tables, dataset and model bundles for download
-  share.py     optional contributions: bundles, privacy, consent, receipts, email drafts
-  collect.py   maintainer side: checks received bundles, tables for the paper, withdrawals
-  jobs.py      background training and analysis jobs; cli.py runs them
-  registry.py  local SQLite index of datasets and trained models
-  plotting.py  diagrams, two-parameter planes, basins, probability charts
-app/          browser interface (Home.py and one file per page in views/)
-tests/         checks against known analytical and published results
-examples/      quick start; Paper 1 ground truth; training; analysing trained models
-scripts/       environment check, PyTorch install, training and analysis runs, run_app.bat
-runs/          generated figures, data and models (not committed)
+  systems/          parser, ODESystem class, benchmark library (13 systems)
+  analysis/         equilibria, symbolic, continuation, lyapunov, two_param, cycles, basins
+  data/             trajectory-chunk generation and sampling strategies
+  models/           euler_map, mlp_map, neural_ode, bifnet, sindy
+  training/         trainer, BifNet knowledge anchors
+  compare/          trained models as analysable systems, replication scorecard, comparison plots
+  auto07p.py        ground truth from AUTO-07p (Fortran)
+  crosscheck.py     second opinion from BifurcationKit.jl (via juliacall)
+  truth.py          the agreed ground truth, reconciled across the three tools
+  ranges.py         tighter-range suggestions after an analysis
+  findings.py       your own claims about a system, checked against the engine
+  experiments.py    the publishing checklist in one run
+  repro_kuptsov.py  reproduction of Kuptsov et al. (2026)
+  assistant/        rule-based recommender; language-model backends, facts, prompts, validated action cards
+  jobs.py           background jobs (train/analyse/ground truth/cross-check/experiment/…); cli.py runs them
+  registry.py       local SQLite index of datasets and trained models
+  project.py, project_io.py   per-system projects; export and import
+  export.py, figdata.py, tex.py, plotting.py   downloads, figure data, LaTeX names, plots
+  share.py, collect.py   optional community-dataset sharing and the maintainer side
+web/              the web portal: server.py (FastAPI) and static/ (vanilla-JS UI, vendored Plotly/KaTeX/fonts)
+app/              earlier Streamlit interface, kept for reference
+tests/            checks against known analytical and published results, plus test_security.py
+examples/         quick start; Paper 1 ground truth; training; analysing trained models
+scripts/          environment check, PyTorch install, outside-tool installers, experiment runners
+tools/            AUTO-07p build (created by the installer; not part of this repo)
+runs/             generated projects, data, models and results (not committed)
 ```
 
 ## Roadmap
 
-| Phase | Content | Status |
-| --- | --- | --- |
-| 0 | Repo, environment, tests | Done |
-| 1 | Analysis engine | Done |
-| 2 | Data generation (sampling strategies) and training (MLP map, Euler map, Neural ODE, SINDy, BifNet), local model registry | Done |
-| 3 | Analyse trained models with the same tools; replication scorecard | Done |
-| 4 | Local browser interface (Streamlit), background jobs, rule-based model recommender | Done |
-| 5 | Downloads; language-model assistant (Ollama, Claude API, OpenAI-compatible) grounded in computed results, with validated one-click proposals; optional sharing for the community dataset | Done |
-| 6 | BifNet study (paper 1): seeds, data sizes, sampling strategies, ablations of the knowledge losses | Next |
-| 7 | Release v0.1 | |
+| Area | Status |
+| --- | --- |
+| Analysis engine: 1-parameter, 2-parameter, cycles, basins, codimension-2 | Done |
+| Data generation (sampling strategies) and training (MLP map, Euler map, Neural ODE, SINDy, BifNet); local model registry | Done |
+| Analyse trained models with the same tools; replication scorecard; parallel scoring | Done |
+| Independent ground truth from AUTO-07p; BifurcationKit.jl cross-check; three tools reconciled | Done |
+| Web portal, background jobs, rule-based recommender, assistant with one-click action cards | Done |
+| Publishing checklist and Kuptsov (2026) reproduction, scripted and startable from the chat | Done |
+| Full GPU experiment runs for the BifNet study: seeds, data sizes, sampling, ablations of the knowledge losses | In progress |
+| v0.1 release (README, citation, third-party notices, cross-platform install) | In preparation |
 
 ## Current limitations
 
@@ -286,18 +309,11 @@ runs/          generated figures, data and models (not committed)
 - l1 uses Kuznetsov's normalisation; only its sign is convention-free.
 - SINDy needs data sampled finely enough to resolve the fastest dynamics (dt = 0.001 for the van der Pol variants); at Paper 1's dt = 0.01 the stiff part of the region makes it pick up spurious terms.
 
-## Put it on GitHub
+## Security
 
-```bat
-git init
-git add .
-git commit -m "Phase 0-1: analysis engine"
-git branch -M main
-git remote add origin https://github.com/<your-username>/nld-lab.git
-git push -u origin main
-```
+NLD-Lab is a local tool, and its web server is built to stay that way. It binds to `127.0.0.1` and answers only your own browser on this computer: it refuses any request whose `Host` is not local (which blocks DNS rebinding) and any state-changing request that does not come from its own page, so another website open in your browser cannot read your data, change settings, or start jobs. API keys are kept in memory for the session only and never written to disk. Imported projects are opened safely — archives are checked for path traversal, model files load in PyTorch's `weights_only` mode, array data is read with `allow_pickle=False`, and analyses are recomputed rather than unpickled. Equations you type are parsed in a restricted namespace, not evaluated as code. These guards have regression tests in `tests/test_security.py`.
 
-Create the empty repository on GitHub first. `runs/`, data and model files are ignored by `.gitignore`.
+If a portal page was open from before you updated NLD-Lab, reload it once so it sends the header its buttons now require.
 
 ## References
 
@@ -307,4 +323,4 @@ Create the empty repository on GitHub first. `runs/`, data and model files are i
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. The web portal bundles a few third-party libraries and fonts (Plotly, KaTeX, Inter, JetBrains Mono, Material Symbols) that keep their own licenses; see `THIRD_PARTY_NOTICES.md`.
