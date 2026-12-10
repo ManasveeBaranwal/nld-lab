@@ -6,7 +6,7 @@ The user types an ODE system → NLD-Lab computes its exact/numerical bifurcatio
 reproduces the true bifurcations (not just its training error). Aim: a GitHub release and a paper.
 
 ## Machine and environment
-- Windows, RTX 4060 (8 GB), 32 GB RAM. Project folder: `E:\pc\nld nn builder` (git repo, branch main, no remote yet).
+- Windows, RTX 4060 (8 GB), 32 GB RAM. Project folder: `E:\pc\nld nn builder` (git repo; public at https://github.com/ManasveeBaranwal/nld-lab, published 4 Dec 2026).
 - Python env: miniforge env `nldlab` at `%USERPROFILE%\miniforge3\envs\nldlab` (see `environment.yml`).
   Always run Python as `%USERPROFILE%\miniforge3\envs\nldlab\python.exe` (scripts set PATH for its DLLs).
 - Start the app: double-click `NLD-Lab.bat` (project root): starts the Ollama tray app if port 11434 does not answer,
@@ -168,6 +168,11 @@ reproduces the true bifurcations (not just its training error). Aim: a GitHub re
    "Model location" setting points to `E:\Ollama\models` (it overrides the user env var `OLLAMA_MODELS=D:\Ollama\models`);
    the user had asked for D: — not moved yet.
 3. Re-run Compare on `Td_1e` to confirm the new LPC scoring.
-4. Git repo exists (main). Before publishing: README for the web app, CITATION.cff, third-party notices
-   (Plotly, KaTeX, Inter, JetBrains Mono, Material Symbols), author name/affiliation; then a GitHub remote.
+4. JOSS track (decided 10 Dec): JOSS needs >= 6 months of PUBLIC development history (repo public 4 Dec 2026, so
+   earliest submission ~June 2027), tagged releases, public issues and PRs, CI, CONTRIBUTING, and evidence of research
+   use (a publication/preprint using NLD-Lab: the planned Chaos paper). From now on: work on a branch + pull request
+   (not straight to main), tag releases every month or two, keep CHANGELOG.md. The paper.md needs an "AI usage
+   disclosure" section (tools, versions, where used, human review). Done: CI (.github/workflows/tests.yml, Linux/
+   Windows/macOS), CONTRIBUTING.md, SECURITY.md, issue templates, CHANGELOG.md. Pending: CITATION.cff (needs the
+   user's full name, affiliation, ORCID), v0.1.0 tag + Zenodo DOI, paper.md (~June 2027).
 5. Maintainer email in `nldlab/share_config.json` is still unset (ask the user).

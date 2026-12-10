@@ -30,24 +30,40 @@ You write an ODE system as text. NLD-Lab computes its ground truth (equilibria, 
 
 The test suite checks every method against exact or published results: Hopf at B = 1 + A² for the Brusselator, ρ = 470/19 for Lorenz, exact cycle radii and fold of cycles for the Bautin normal form, Bautin, Bogdanov–Takens and cusp points at the origin of their normal forms, and Paper 1's fold of cycles at λ ≈ −1.78.
 
-## Install (Windows with Miniforge, or any OS with conda)
+## Install
 
-Open **Miniforge Prompt** or PowerShell and run:
+NLD-Lab needs Python 3.11 or newer and works on Windows, Linux and macOS (the tests run on all three). With conda
+(Miniforge or Anaconda), from a terminal (on Windows: **Miniforge Prompt**):
 
-```powershell
+```bash
+git clone https://github.com/ManasveeBaranwal/nld-lab.git
 cd nld-lab
 conda env create -f environment.yml
 conda activate nldlab
-pip install -e ".[dev]"
-python -m pytest -q
-python scripts/check_env.py
 ```
 
-All tests should pass (about a minute). `check_env.py` prints the installed versions.
+Install PyTorch (see the next section for the GPU build; for a quick try the CPU build is enough):
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu     # Windows / Linux, CPU only
+pip install torch                                                       # macOS
+```
+
+Then NLD-Lab itself, with the web portal (`web`) and the model libraries (`libs`):
+
+```bash
+pip install -e ".[dev,web,libs]"
+python -m pytest -q -m "not slow"      # about 5 minutes; tests for AUTO-07p / BifurcationKit skip if not installed
+python scripts/check_env.py            # prints the installed versions and whether a GPU is found
+```
+
+Start the portal with `python -m web.server` and open http://127.0.0.1:8600 (on Windows, double-clicking
+`NLD-Lab.bat` does all of this, see [The web portal](#the-web-portal)). Without conda, a Python 3.11 virtual
+environment (`python -m venv`) with the same `pip` commands works too.
 
 ### Install PyTorch with CUDA
 
-PyTorch is installed separately so you get the build that uses your GPU.
+For training on an NVIDIA GPU, install the CUDA build of PyTorch instead of the CPU one.
 
 1. Check the driver: run `nvidia-smi`. The top right shows the highest CUDA version the driver supports. It should be 13.0 or higher; if not, update the NVIDIA driver first.
 2. In the `nldlab` environment, install the CUDA 13.0 build:
@@ -61,11 +77,19 @@ python scripts\check_env.py
 
 ### Optional: the cross-check tools
 
-NLD-Lab's ground truth uses **AUTO-07p**, and it can take a second opinion from **BifurcationKit.jl**. Both are optional one-time installs — the portal works without them, using NLD-Lab's own engine — and are currently set up for Windows:
+NLD-Lab's ground truth uses **AUTO-07p**, and it can take a second opinion from **BifurcationKit.jl**. Both are optional one-time installs — the portal works without them, using NLD-Lab's own engine. On Windows:
 
 ```powershell
 scripts\install_auto07p.bat          # builds AUTO-07p (Fortran) into tools\auto-07p
 scripts\install_bifurcationkit.bat   # installs Julia + BifurcationKit via juliacall
+```
+
+On Linux or macOS (needs `gfortran`, e.g. `conda install -c conda-forge gfortran`):
+
+```bash
+git clone --depth 1 https://github.com/auto-07p/auto-07p.git tools/auto-07p
+sh scripts/build_auto07p.sh          # AUTO-07p
+pip install juliacall                # BifurcationKit: Julia and the package download on first use
 ```
 
 ## Quick start
