@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nldlab"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "A local workbench for testing whether neural networks learn the bifurcation structure of nonlinear dynamical systems."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Naman" }]
+authors = [{ name = "Manasvee Baranwal" }]
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",

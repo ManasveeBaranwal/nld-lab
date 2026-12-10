@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use NLD-Lab in your research, please cite it using the metadata below."
+type: software
+title: "NLD-Lab: a workbench for testing whether neural networks learn the bifurcation structure of nonlinear dynamical systems"
+abstract: >-
+  NLD-Lab takes an ODE system written as text, computes its ground-truth bifurcation structure
+  (equilibria, stability, one- and two-parameter bifurcation curves, codimension-two points, limit
+  cycles and folds of cycles), cross-checked against AUTO-07p and BifurcationKit.jl, trains
+  machine-learning models on simulated trajectories, and scores every model on whether it reproduces
+  the true bifurcations rather than only its training error.
+authors:
+  - given-names: Manasvee
+    family-names: Baranwal
+    orcid: "https://orcid.org/0009-0007-1015-8388"
+    affiliation: "Department of Energy Science and Engineering, Indian Institute of Technology Bombay, Mumbai, India"
+version: "0.1.0"
+date-released: "2026-12-10"
+license: MIT
+repository-code: "https://github.com/ManasveeBaranwal/nld-lab"
+url: "https://github.com/ManasveeBaranwal/nld-lab"
+keywords:
+  - nonlinear dynamics
+  - bifurcation analysis
+  - numerical continuation
+  - machine learning
+  - neural networks
+  - data-driven modelling
+  - dynamical systems

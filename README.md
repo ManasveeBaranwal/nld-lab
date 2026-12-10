@@ -339,6 +339,14 @@ NLD-Lab is a local tool, and its web server is built to stay that way. It binds 
 
 If a portal page was open from before you updated NLD-Lab, reload it once so it sends the header its buttons now require.
 
+## Citing NLD-Lab
+
+If you use NLD-Lab in your research, please cite it. GitHub's **"Cite this repository"** button (from
+`CITATION.cff`) gives the citation in APA and BibTeX; each release also has a Zenodo DOI.
+
+> Manasvee Baranwal. *NLD-Lab: a workbench for testing whether neural networks learn the bifurcation structure of
+> nonlinear dynamical systems*, version 0.1.0 (2026). https://github.com/ManasveeBaranwal/nld-lab
+
 ## References
 
 1. P. V. Kuptsov, A. A. Panyushev, N. V. Stankevich. Neural-network maps for two-parameter modeling of bistability and codimension-two bifurcations in two-dimensional flow dynamical systems. *Chaos* 36, 053138 (2026). <https://doi.org/10.1063/5.0332036>
