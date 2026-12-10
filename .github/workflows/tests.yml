@@ -1,0 +1,50 @@
+# Runs NLD-Lab's test suite on every push and pull request, on Linux, Windows and macOS.
+# AUTO-07p and BifurcationKit are optional outside tools; their tests skip when they are not installed.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install PyTorch (CPU)
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            pip install torch
+          else
+            pip install torch --index-url https://download.pytorch.org/whl/cpu
+          fi
+
+      - name: Install NLD-Lab with its optional parts
+        run: pip install -e ".[dev,web,libs,app]"
+
+      - name: Run the tests (fast set)
+        env:
+          MPLBACKEND: Agg
+          NLDLAB_OPEN: "0"
+        run: python -m pytest -q -m "not slow" -p no:cacheprovider
