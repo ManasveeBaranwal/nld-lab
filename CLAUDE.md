@@ -1,6 +1,6 @@
 # NLD-Lab — notes for Claude Code
 
-NLD-Lab is a local, offline tool for data-driven nonlinear dynamics research (owner: Naman, IIT Bombay).
+NLD-Lab is a local, offline tool for data-driven nonlinear dynamics research (owner: Manasvee Baranwal, Dept. of Energy Science and Engineering, IIT Bombay; "Naman" in older notes is the same person).
 The user types an ODE system → NLD-Lab computes its exact/numerical bifurcation structure (the
 "ground truth") → trains ML models on simulated trajectories → scores every model on whether it
 reproduces the true bifurcations (not just its training error). Aim: a GitHub release and a paper.

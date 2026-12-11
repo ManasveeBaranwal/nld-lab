@@ -6,16 +6,15 @@ All notable changes to NLD-Lab are recorded here. The format follows
 
 ## [Unreleased]
 
-### Added
-- Tests run automatically on Linux, Windows and macOS (GitHub Actions).
-- `CONTRIBUTING.md`, `SECURITY.md`, issue templates, and this changelog.
-- Install instructions that work without the Windows batch files.
-
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-10
 
 First public version.
 
 ### Added
+- Tests run automatically on Linux, Windows and macOS (GitHub Actions).
+- `CONTRIBUTING.md`, `SECURITY.md`, issue templates, and this changelog.
+- Install instructions that work without the Windows batch files.
+- `CITATION.cff` (citation metadata, read by GitHub and Zenodo).
 - **Analysis engine:** equilibria (numerical and exact symbolic), stability, one-parameter continuation with fold,
   branch-point and Hopf detection and the first Lyapunov coefficient; two-parameter fold, Hopf and branch-point
   curves with Bautin, Bogdanov–Takens and cusp points; planar limit cycles and the fold of cycles; basins of
